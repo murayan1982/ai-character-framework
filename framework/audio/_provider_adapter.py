@@ -362,17 +362,20 @@ class ElevenLabsVoiceOutputAdapter:
         return FileVoiceArtifactStore(self._resolve_artifact_dir())
 
     def _resolve_artifact_dir(self) -> Path:
-        if self._artifact_dir is not None:
-            return self._artifact_dir
+        return _voice_output_artifact_dir(self._project_root, self._artifact_dir)
 
-        env_dir = os.getenv(_ARTIFACT_DIR_ENV, "").strip()
-        if env_dir:
-            return Path(env_dir).expanduser()
 
-        if self._project_root is not None:
-            return self._project_root / "temp" / "voice_output"
-
-        return Path(tempfile.gettempdir()) / "ai-character-framework" / "voice_output"
+def _voice_output_artifact_dir(
+    project_root: Path | None, artifact_dir: str | Path | None
+) -> Path:
+    if artifact_dir is not None:
+        return Path(artifact_dir).expanduser()
+    env_dir = os.getenv(_ARTIFACT_DIR_ENV, "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser()
+    if project_root is not None:
+        return project_root / "temp" / "voice_output"
+    return Path(tempfile.gettempdir()) / "ai-character-framework" / "voice_output"
 
 
 def _direct_elevenlabs_status() -> VoiceOutputProviderStatus:

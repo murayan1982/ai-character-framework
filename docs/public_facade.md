@@ -675,6 +675,64 @@ For voice output integrations, external apps should not import `tts.voice_engine
 
 Importing `framework` should remain lightweight and should not load runtime, provider SDK, legacy audio playback, or VTS modules.
 
+### Standalone voice output artifacts
+
+`create_voice_output_session()` keeps its existing arguments and
+`VoiceOutputResult` fields. A result with `audio_handoff_kind == "audio_artifact_ref"`
+contains an opaque reference. Use that reference with the session that
+generated it. The artifact store stays private to that session even when
+other sessions use the same artifact directory.
+
+```python
+from contextlib import AbstractContextManager
+from typing import BinaryIO
+
+class VoiceOutputSession:
+    def open_artifact(self, artifact: VoiceArtifactRef) -> AbstractContextManager[BinaryIO]: ...
+    def delete_artifact(self, artifact: VoiceArtifactRef) -> bool: ...
+```
+
+```python
+from framework import VoiceOutputRequest, create_voice_output_session
+
+with create_voice_output_session(project_root=project_root) as session:
+    result = session.speak(VoiceOutputRequest(text="The investigation can begin."))
+    if result.audio_artifact_ref is not None:
+        artifact = result.audio_artifact_ref
+        try:
+            with session.open_artifact(artifact) as audio:
+                while chunk := audio.read(64 * 1024):
+                    playback_sink.write(chunk)
+        finally:
+            if not session.delete_artifact(artifact):
+                handle_cleanup_failure()
+```
+
+| Condition | Entering `open_artifact()` | `delete_artifact()` |
+| --- | --- | --- |
+| Available artifact from this session | Yields a read-only binary stream | Deletes it and returns `True` when no read context is active |
+| Another session's reference, unknown reference, or deleted artifact | Raises `FileNotFoundError` | Returns `False` |
+| A read context for the artifact is active | Additional reads are allowed | Returns `False`. Retry after all read contexts exit |
+| Session closed | Raises `RuntimeError` | Raises `RuntimeError` |
+
+Pass a `VoiceArtifactRef`. An argument of any other type raises `TypeError` on
+an open session. The stream exposes neither a filesystem path nor a file
+descriptor. A valid read context entered before session closure may finish and
+remains the caller's responsibility. Closing a session gates new operations
+without waiting for the provider or cancelling its work. If closure happens
+before the result is handed off, Framework deletes any late artifact using its
+original store and returns a closed-session result with `audio_ready=False`
+and no audio reference or URL. Results handed off before closure retain their
+existing ownership and cleanup rules.
+
+Framework owns the storage and its path. The host should finish reading and
+explicitly delete each artifact before closing the session. A deletion that
+cannot remove the file returns `False`. For compatibility with existing hosts
+using a request-owned artifact directory, `close()` leaves existing files in
+place. Hosts using that legacy handoff remain responsible for cleaning their
+request directory. The session resolves its configured artifact directory on its
+first synthesis attempt and uses that store for subsequent synthesis and access.
+
 ## v5.5.0 candidate public real-motion adapter boundary
 
 FW-VTS-0a freezes the existing v5.2.0 root-public motion skeleton before a

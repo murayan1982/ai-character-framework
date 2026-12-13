@@ -8,15 +8,20 @@ adapters.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from io import BufferedReader, RawIOBase
 from pathlib import Path
-from typing import TYPE_CHECKING, Mapping
+from threading import Lock
+from typing import TYPE_CHECKING, BinaryIO, Mapping
 
 from ..version import VOICE_OUTPUT_BOUNDARY_VERSION
 
 if TYPE_CHECKING:
     from ..session_close import SessionCloseResult
     from ..session_compatibility import SessionCompatibilityProfile
+    from ..voice_artifacts import VoiceArtifactStore
 
 
 @dataclass(frozen=True)
@@ -214,6 +219,34 @@ class VoiceOutputSessionInfo:
     status_reason: str = "Real TTS is disabled or no FW-owned provider is configured."
 
 
+class _ArtifactStream(RawIOBase):
+    """Provide buffered reads without exposing the underlying file path or handle."""
+
+    def __init__(self, source: BinaryIO) -> None:
+        self._source = source
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return self._source.seekable()
+
+    def readinto(self, buffer: bytearray) -> int | None:
+        return self._source.readinto(buffer)
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        return self._source.seek(offset, whence)
+
+    def tell(self) -> int:
+        return self._source.tell()
+
+    def close(self) -> None:
+        try:
+            self._source.close()
+        finally:
+            super().close()
+
+
 class VoiceOutputSession:
     """Public voice output session boundary.
 
@@ -237,6 +270,9 @@ class VoiceOutputSession:
         self._default_voice_profile_id = default_voice_profile_id
         self._real_tts_enabled = real_tts_enabled
         self._artifact_dir = artifact_dir
+        self._artifact_store: VoiceArtifactStore | None = None
+        self._artifact_readers: dict[str, int] = {}
+        self._lock = Lock()
         self._fw_public_closed = False
         self._last_close_result: SessionCloseResult | None = None
 
@@ -297,19 +333,21 @@ class VoiceOutputSession:
             build_session_close_plan,
         )
 
-        if self._fw_public_closed:
-            self._last_close_result = SessionCloseResult.already_closed(
+        with self._lock:
+            if self._fw_public_closed:
+                self._last_close_result = SessionCloseResult.already_closed(
+                    public_metadata={"boundary": "voice_output"}
+                )
+                return
+            self._fw_public_closed = True
+            self._artifact_store = None
+            plan = build_session_close_plan(
                 public_metadata={"boundary": "voice_output"}
             )
-            return
-        self._fw_public_closed = True
-        plan = build_session_close_plan(
-            public_metadata={"boundary": "voice_output"}
-        )
-        self._last_close_result = _runtime_close_result(
-            plan,
-            public_metadata={"boundary": "voice_output"},
-        )
+            self._last_close_result = _runtime_close_result(
+                plan,
+                public_metadata={"boundary": "voice_output"},
+            )
 
     def dispose(self) -> None:
         """Compatibility alias for ``close()``."""
@@ -363,14 +401,81 @@ class VoiceOutputSession:
                 },
             )
 
-        from framework.audio._provider_adapter import create_voice_output_adapter
+        from ._provider_adapter import (
+            _voice_output_artifact_dir,
+            create_voice_output_adapter,
+        )
+        from ..voice_artifacts import FileVoiceArtifactStore
+
+        with self._lock:
+            if self.is_closed:
+                return _voice_output_closed_result(request)
+            if self._artifact_store is None:
+                self._artifact_store = FileVoiceArtifactStore(
+                    _voice_output_artifact_dir(self._project_root, self._artifact_dir).absolute()
+                )
+            store = self._artifact_store
 
         adapter = create_voice_output_adapter(
             real_tts_enabled=self._real_tts_enabled,
             project_root=self._project_root,
             artifact_dir=self._artifact_dir,
+            artifact_store=store,
         )
-        return adapter.synthesize(normalized)
+        result = adapter.synthesize(normalized)
+        with self._lock:
+            if not self.is_closed:
+                return result
+
+        # close() releases the session's store reference. Use the store this
+        # request captured before synthesis to clean up its undelivered file.
+        if result.audio_artifact_ref is not None:
+            store.delete(result.audio_artifact_ref)
+        return _voice_output_closed_result(normalized)
+
+    @contextmanager
+    def open_artifact(self, artifact: VoiceArtifactRef) -> Iterator[BinaryIO]:
+        """Open a read-only stream for this session's artifact within a context."""
+        with self._lock:
+            self._require_artifact_access(artifact)
+            try:
+                if self._artifact_store is None:
+                    raise FileNotFoundError
+                source = self._artifact_store.open(artifact)
+            except (FileNotFoundError, ValueError):
+                raise FileNotFoundError("Voice artifact is unavailable in this session.") from None
+            except OSError:
+                raise OSError("Voice artifact could not be opened.") from None
+            key = artifact.artifact_id
+            self._artifact_readers[key] = self._artifact_readers.get(key, 0) + 1
+
+        try:
+            with source, BufferedReader(_ArtifactStream(source)) as reader:
+                yield reader
+        finally:
+            with self._lock:
+                readers = self._artifact_readers[key]
+                if readers == 1:
+                    del self._artifact_readers[key]
+                else:
+                    self._artifact_readers[key] = readers - 1
+
+    def delete_artifact(self, artifact: VoiceArtifactRef) -> bool:
+        """Delete this session's artifact when no read context is active."""
+        with self._lock:
+            self._require_artifact_access(artifact)
+            if self._artifact_store is None or artifact.artifact_id in self._artifact_readers:
+                return False
+            try:
+                return self._artifact_store.delete(artifact)
+            except ValueError:
+                return False
+
+    def _require_artifact_access(self, artifact: VoiceArtifactRef) -> None:
+        if self.is_closed:
+            raise RuntimeError("Voice output session is closed.")
+        if not isinstance(artifact, VoiceArtifactRef):
+            raise TypeError("Expected a VoiceArtifactRef.")
 
 
 # Alias kept small and readable for app code that thinks in terms of synthesis.
