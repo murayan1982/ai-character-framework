@@ -5,6 +5,7 @@ if TYPE_CHECKING:
 
 
 OPENAI_LUNA_MODEL = "gpt-6-luna"
+GROK_43_MODEL = "grok-4.3"
 
 LLM_PROVIDER_MODULES = {
     "google": ("llm.gemini_engine", "GeminiEngine"),
@@ -50,6 +51,9 @@ def _generation_capabilities(provider: str, model: str) -> GenerationCapabilitie
         return GenerationCapabilities(supported_max=128000, raw=False)
     if provider == "google" and model == "gemini-3.1-flash-lite-preview":
         return GenerationCapabilities(supported_max=65536, raw=False)
+    if provider == "xai" and model == GROK_43_MODEL:
+        # Provisional framework limit, not a service maximum.
+        return GenerationCapabilities(supported_max=128000, raw=False)
     return GenerationCapabilities()
 
 

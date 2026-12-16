@@ -1,19 +1,46 @@
-from openai import OpenAI
 import re
-from typing import Generator, Tuple, List
+from typing import TYPE_CHECKING, Generator, Tuple, List
+
 from llm.base import BaseLLM
+from llm.factory import GROK_43_MODEL, validate_generation_settings
 from config.calibration import MAX_TOKENS_NORMAL, LLM_TEMPERATURE
-from config.secrets import XAI_API_KEY
+
+if TYPE_CHECKING:
+    from framework.text_generation_settings import TextGenerationSettings
+
 
 class GrokEngine(BaseLLM):
-    def __init__(self, system_instruction: str, model: str):
+    def __init__(
+        self,
+        system_instruction: str,
+        model: str,
+        *,
+        settings: "TextGenerationSettings | None" = None,
+    ):
+        if settings is not None:
+            validate_generation_settings("xai", model, settings=settings)
+        self._settings = settings
+
+        from config.secrets import XAI_API_KEY
+
         if not XAI_API_KEY:
             raise EnvironmentError("XAI_API_KEY is not defined.")
 
-        self.client = OpenAI(
-            api_key=XAI_API_KEY,
-            base_url="https://api.x.ai/v1",
-        )
+        from openai import OpenAI
+
+        try:
+            self.client = OpenAI(
+                api_key=XAI_API_KEY,
+                base_url="https://api.x.ai/v1",
+            )
+        except Exception as exc:
+            if model != GROK_43_MODEL:
+                raise
+            # The legacy facade distinguishes ValueError from other failures.
+            for category in (ValueError, ImportError, TimeoutError, OSError, TypeError, RuntimeError):
+                if isinstance(exc, category):
+                    raise category("Unable to initialize xai client") from None
+            raise RuntimeError("Unable to initialize xai client") from None
         self.model_id = model
         self.base_instruction = system_instruction
         self.history = [
@@ -37,12 +64,17 @@ class GrokEngine(BaseLLM):
         self.history.append({"role": "user", "content": text})
 
         try:
+            if self.model_id == GROK_43_MODEL:
+                limit = self._settings.max_output_tokens if self._settings else MAX_TOKENS_NORMAL
+                options = {"max_completion_tokens": limit}
+            else:
+                options = {"max_tokens": MAX_TOKENS_NORMAL}
             stream = self.client.chat.completions.create(
                 model=self.model_id,
                 messages=self.history,
                 temperature=LLM_TEMPERATURE,
-                max_tokens=MAX_TOKENS_NORMAL,
                 stream=True,
+                **options,
             )
 
             tag_pattern = re.compile(r"\[([a-zA-Z0-9_]+)\]")
@@ -78,4 +110,6 @@ class GrokEngine(BaseLLM):
             self.history.append({"role": "assistant", "content": full_response})
 
         except Exception as e:
+            if self.model_id == GROK_43_MODEL:
+                raise RuntimeError("xai failed: text generation failed") from None
             raise RuntimeError(f"{self.provider_name} failed: {e}") from e
