@@ -16,7 +16,8 @@ from llm.gemini_engine import GeminiEngine
 from registry.llm import LLM_CATALOG
 
 
-MODEL = "gemini-3.1-flash-lite-preview"
+MODEL = "gemini-3.1-flash-lite"
+PREVIEW = MODEL + "-preview"
 
 
 class FakeChat:
@@ -85,6 +86,7 @@ class GeminiGenerationTests(unittest.TestCase):
     def test_exact_capabilities(self):
         resolve = factory._generation_capabilities
         self.assertEqual(LLM_CATALOG["gemini_fast"], {"provider": "google", "model": MODEL})
+        self.assertEqual(resolve("google", PREVIEW), factory.GenerationCapabilities(65536, False))
         self.assertEqual(resolve("google", MODEL), factory.GenerationCapabilities(65536, False))
         self.assertEqual(resolve("openai", "gpt-6-luna"), factory.GenerationCapabilities(128000, False))
         for provider in ("openai", "xai", "gemini"):
@@ -95,12 +97,12 @@ class GeminiGenerationTests(unittest.TestCase):
     def test_facade_creation(self):
         cases = [({}, 1000), ({"max_output_tokens": None}, 1000)]
         cases.extend(({"max_output_tokens": n}, n) for n in (1, 1000, 8192, 65536))
-        for provider, model in (("gemini", None), ("google", MODEL)):
+        for provider, model in (("gemini", None), ("google", MODEL), ("google", PREVIEW)):
             for kwargs, limit in cases:
                 with self.subTest(provider=provider, kwargs=kwargs):
                     session = self.session(provider, model, **kwargs)
-                    self.assertEqual((session.info.provider, session.info.model), ("google", MODEL))
-                    self.check_configs(session._llm, limit, 1)
+                    self.assertEqual((session.info.provider, session.info.model), ("google", model or MODEL))
+                    self.check_configs(session._llm, limit, 1, model or MODEL)
 
     def test_legacy_constructors_and_stream(self):
         for engine in (GeminiEngine("system", "old"), factory.create_llm("google", "system", "old")):
@@ -138,6 +140,7 @@ class GeminiGenerationTests(unittest.TestCase):
             load.assert_not_called()
         self.client.assert_not_called()
 
+    @patch.dict(LLM_CATALOG, grok_fast={"provider": "xai", "model": "grok-4-fast-non-reasoning"})
     def test_default_route_checks_grok_before_loading_gemini(self):
         with patch.object(factory, "_load_engine_class") as load, patch.object(
             factory, "_generation_capabilities", wraps=factory._generation_capabilities

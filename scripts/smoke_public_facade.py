@@ -132,7 +132,7 @@ def check_provider_model_resolution() -> None:
     from framework.facade import FacadeProviderError, _resolve_provider_model
 
     _assert(
-        _resolve_provider_model("openai", None) == ("openai", "gpt-4o-mini"),
+        _resolve_provider_model("openai", None) == ("openai", "gpt-6-luna"),
         "openai should resolve to the registered default model",
     )
     _assert(
@@ -210,7 +210,7 @@ def check_session_info_model() -> None:
     _assert(default_info.supports_reset, "text facade should support reset")
     _assert(default_info.supports_interrupt, "text facade should expose interrupt boundary")
     _assert(default_info.supports_events, "text facade should expose event callbacks")
-    _assert(not default_info.supports_close, "text facade should not expose close support yet")
+    _assert(default_info.supports_close, "text facade should expose close support")
     _assert(not default_info.supports_voice_input, "text facade should not expose voice input support")
     _assert(not default_info.supports_voice_output, "text facade should not expose voice output support")
     _assert(not default_info.supports_live2d, "text facade should not expose Live2D support")

@@ -2,7 +2,7 @@ import re
 from typing import TYPE_CHECKING, Generator, Tuple, List
 
 from llm.base import BaseLLM
-from llm.factory import GROK_43_MODEL, validate_generation_settings
+from llm.factory import GROK_43_MODEL, validate_generation_settings, validate_reasoning_effort
 from config.calibration import MAX_TOKENS_NORMAL, LLM_TEMPERATURE
 
 if TYPE_CHECKING:
@@ -16,7 +16,10 @@ class GrokEngine(BaseLLM):
         model: str,
         *,
         settings: "TextGenerationSettings | None" = None,
+        reasoning_effort: str | None = None,
     ):
+        validate_reasoning_effort("xai", model, reasoning_effort)
+        self._reasoning_effort = reasoning_effort
         if settings is not None:
             validate_generation_settings("xai", model, settings=settings)
         self._settings = settings
@@ -67,6 +70,8 @@ class GrokEngine(BaseLLM):
             if self.model_id == GROK_43_MODEL:
                 limit = self._settings.max_output_tokens if self._settings else MAX_TOKENS_NORMAL
                 options = {"max_completion_tokens": limit}
+                if self._reasoning_effort is not None:
+                    options["reasoning_effort"] = self._reasoning_effort
             else:
                 options = {"max_tokens": MAX_TOKENS_NORMAL}
             stream = self.client.chat.completions.create(

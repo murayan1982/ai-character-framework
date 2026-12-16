@@ -918,13 +918,14 @@ def _build_system_instruction(config: "RuntimeConfig") -> str:
     return build_final_system_instruction(config)
 
 
-def _resolve_catalog_llm(llm_name: str) -> tuple[str, str]:
+def _resolve_catalog_llm(llm_name: str) -> tuple[str, str, str | None]:
+    from llm.factory import resolve_catalog_entry
     from registry.llm import LLM_CATALOG
 
-    if llm_name not in LLM_CATALOG:
-        raise FacadeProviderError("Unknown LLM catalog entry")
-    entry = LLM_CATALOG[llm_name]
-    return entry["provider"], entry["model"]
+    try:
+        return resolve_catalog_entry(llm_name, LLM_CATALOG)
+    except ValueError:
+        raise FacadeProviderError("Invalid LLM catalog entry") from None
 
 
 def _normalize_provider(provider: str) -> str:
@@ -933,31 +934,9 @@ def _normalize_provider(provider: str) -> str:
     return PROVIDER_ALIASES.get(normalized, normalized)
 
 
-def _resolve_default_model_for_provider(provider: str) -> str:
-    """Resolve the first registry model matching a provider.
-
-    The registry remains the owner of default provider/model pairs. The facade
-    only selects an existing catalog model when an app passes provider without a
-    model override.
-    """
-    from registry.llm import LLM_CATALOG
-
-    for llm_config in LLM_CATALOG.values():
-        if llm_config.get("provider") == provider:
-            return llm_config["model"]
-
-    raise FacadeProviderError(
-        f"No default model is registered for provider {provider!r}. "
-        "Pass both provider and model, or add the provider to registry.llm.LLM_CATALOG."
-    )
-
-
-def _resolve_provider_model(
-    provider: str,
-    model: str | None,
-) -> tuple[str, str]:
-    """Validate facade provider/model arguments and resolve model defaults."""
-    from llm.factory import get_supported_llm_providers
+def _resolve_provider_candidate(provider: str, model: str | None) -> tuple[str, str, str | None]:
+    from registry.llm import DEFAULT_LLM_KEYS
+    from llm.factory import default_catalog_key, get_supported_llm_providers
 
     resolved_provider = _normalize_provider(provider)
     supported_providers = get_supported_llm_providers()
@@ -970,8 +949,21 @@ def _resolve_provider_model(
             f"Aliases: {public_aliases}."
         )
 
-    resolved_model = model or _resolve_default_model_for_provider(resolved_provider)
-    return resolved_provider, resolved_model
+    if model:
+        return resolved_provider, model, None
+    try:
+        key = default_catalog_key(resolved_provider, DEFAULT_LLM_KEYS)
+    except ValueError:
+        raise FacadeProviderError("Invalid default LLM role") from None
+    candidate = _resolve_catalog_llm(key)
+    if candidate[0] != resolved_provider:
+        raise FacadeProviderError("Mismatched default LLM provider")
+    return candidate
+
+
+def _resolve_provider_model(provider: str, model: str | None) -> tuple[str, str]:
+    resolved, model_id, _ = _resolve_provider_candidate(provider, model)
+    return resolved, model_id
 
 
 def _build_text_chat_info(
@@ -1013,11 +1005,12 @@ def _build_text_chat_llm(
     info: TextChatSessionInfo,
     *,
     settings: TextGenerationSettings,
+    reasoning_effort: str | None = None,
 ) -> BaseLLM:
     from llm.factory import create_llm, requires_generation_support, validate_generation_settings
 
     if info.provider and info.model:
-        candidates = [(info.provider, info.model)]
+        candidates = [(info.provider, info.model, reasoning_effort)]
     else:
         from registry.llm import LLM_ROUTES
 
@@ -1030,7 +1023,7 @@ def _build_text_chat_llm(
     if extended:
         # Check the entire route before loading even the primary engine.
         try:
-            for provider, model in candidates:
+            for provider, model, _ in candidates:
                 validate_generation_settings(provider, model, settings=settings)
         except ValueError:
             raise FacadeProviderError("Unsupported text generation settings") from None
@@ -1038,9 +1031,10 @@ def _build_text_chat_llm(
     try:
         engines = [
             create_llm(
-                provider=provider, system_instruction=system_instruction, model=model, **options
+                provider=provider, system_instruction=system_instruction, model=model, **options,
+                **({"reasoning_effort": effort} if effort is not None else {}),
             )
-            for provider, model in candidates
+            for provider, model, effort in candidates
         ]
     except Exception as exc:
         if not extended and not isinstance(exc, ValueError):
@@ -1094,6 +1088,10 @@ def create_text_chat_session(
         project_root=project_root,
     )
     system_instruction = _build_system_instruction(config)
+    # Keep role-specific settings separate from public session metadata.
+    effort = None
+    if provider and not model:
+        provider, model, effort = _resolve_provider_candidate(provider, model)
     info = _build_text_chat_info(
         config=config,
         provider=provider,
@@ -1103,6 +1101,7 @@ def create_text_chat_session(
         system_instruction=system_instruction,
         info=info,
         settings=settings,
+        reasoning_effort=effort,
     )
     return TextChatSession(llm, info, settings=settings)
 

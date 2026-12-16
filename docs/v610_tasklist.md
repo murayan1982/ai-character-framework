@@ -2,7 +2,7 @@
 
 2026-12-16 · Phase 3 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入20件（Phase 0〜2とFW-610-3a〜3f）、未承認22件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入21件（Phase 0〜2とFW-610-3a〜3g）、未承認21件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -26,7 +26,7 @@
 | FW-610-3d | Geminiの作成・再作成時の設定保持 | ACCEPTED |
 | FW-610-3e | Grok引数の伝達 | ACCEPTED |
 | FW-610-3f | 既定ルート両方の対応可否と伝達 | ACCEPTED |
-| FW-610-3g | 3社のカタログと既定モデル解決を更新。3c〜3fと同時に整合確認 | NOT_AUTHORIZED |
+| FW-610-3g | 3社のカタログと既定モデル解決を更新。3c〜3fと同時に整合確認 | ACCEPTED |
 | FW-610-3h | モデル別の推論・温度・上限を送信直前まで検証 | NOT_AUTHORIZED |
 | FW-610-4a | 要求・試行単位の内部結果を分離 | NOT_AUTHORIZED |
 | FW-610-4b | 終了理由の正規化 | NOT_AUTHORIZED |
@@ -277,3 +277,47 @@ primary成功時のfallback送信は0回。本文生成前にprimaryが失敗す
 - `test_production_rejects_explicit_limits`
 
 Phase 3 IN_PROGRESS。次は FW-610-3g READY / NOT_AUTHORIZED。
+
+### FW-610-3g 受入記録
+
+2026-12-16 ｜ FW-610-3g ACCEPTED / CLOSED ｜ FW-610-3g-CORRECTIVE-R1 ACCEPTED / CLOSED ｜ 基点 `06db22d9da95fc04aeda342d665d519a2a826e6e`
+
+| レビュー済みファイル | Git blob SHA-256（LF） |
+|---|---|
+| `framework/facade.py` | `05c0fca3c0da08840d44e23d6c7fb47d2f79555e65e01a32ca04007366ddeb77` |
+| `llm/builder.py` | `b84984ba057f55f82bbffd6c5fbba4a1dc45e12df947784c4e44b39c5fb1b6e5` |
+| `llm/factory.py` | `feedb011d3c4dc3b0c2f694256390e4b5c8252c9d1f5bc27a96219b0dbef396a` |
+| `llm/grok_engine.py` | `66e23b2e58f4519c5fe8ae3f813af969bae04c1905590793e360cb67991db155` |
+| `registry/llm.py` | `80257abfcbe7715424dee5a407975f03ed5b5ee8a42baee29c3af99594c273c3` |
+| `scripts/smoke_public_facade.py` | `b9a277e101cd22305c3f46f3d8fe69d15534abef7caca5bb9beba2c1bd4bf99a` |
+| `tests/test_default_route_generation_settings.py` | `6671e5db0d74e4f12eef5844c1312ae94ff10739bb0366488260c67421a88482` |
+| `tests/test_gemini_generation_settings.py` | `05f30a2bcf8903e1f42ecf61ce5fa6b5a7129afe59eff5e629f9e78739535be0` |
+| `tests/test_grok_generation_settings.py` | `9e0785e237bef89b1e47b157107a71100c27f3bf53fceb4cbeb0025d066a6ea7` |
+| `tests/test_llm_catalog_migration.py` | `2b2b83e4b151349601f50a579af4f92ab5614c3d7f2affa5a1b831f905042a00` |
+| `tests/test_openai_generation_settings.py` | `96054837941b3b30a044ab9c7deeda038eae2bf4488a910993181676e8fe18f8` |
+| `tests/test_text_generation_settings_integration.py` | `8c3c2833152f09984c56b9ee19889ede95e7d2e2fcd4502fa6572d050b0272af` |
+
+既存4キーを維持し、`openai_fast` は `gpt-6-luna`、`gemini_fast` は `gemini-3.1-flash-lite`、`grok_fast` と `grok_reasoning` は `grok-4.3` に移行した。既定ルートは chat（gemini_fast → grok_fast）、code（grok_fast → gemini_fast）を維持した。
+
+providerのみの指定では登録順に依存せず既定キーを明示的に解決する。Grokの推論設定は `grok_fast` で `reasoning_effort=none`、`grok_reasoning` で `reasoning_effort=low` とし、モデル直接指定時は省略する。Gemini正式版の出力上限能力を追加し、旧Previewの能力も維持した。旧モデルの明示指定は自動置換しない。既定経路の両候補に同じ上限を渡し、共通上限65,536を維持した。65,537以上は事前に拒否し、設定を外した暗黙の再送はない。
+
+ルート公開API127件、公開factory署名、TextChatSessionInfo公開フィールド、既存位置引数の互換性を維持した。RouterLLMを遅延importし、registry静的検証時に秘密情報とSDKを読み込まないことを確認した。音声入力モデルは変更していない。
+
+#### scripts/smoke_public_facade.py の期待値
+
+- Scope Amendment R1 APPLIED ｜ BLOCKER-01 RESOLVED ｜ OpenAI既定モデルを `gpt-6-luna` に更新した。
+- Scope Amendment R2 APPLIED ｜ BLOCKER-02 RESOLVED ｜ 既存公開契約に合わせて `supports_close` を `True` に更新した。
+- 合計追加2行、削除2行。既存検証の削除・緩和なし。
+
+#### CORRECTIVE-R1
+
+- FINDING-01 RESOLVED ｜ DEFAULT_LLM_KEYSの誤設定で別providerへ解決される問題を修正した。独立した既定キー対応契約と解決後のprovider一致を検証する。異なるproviderへの割当、Grok既定役割の誤り、必須providerキー欠落、不正キー型、カタログエントリのprovider不一致をSDKクライアント生成前に拒否する。正当な直接モデル指定には干渉しない。
+- FINDING-02 RESOLVED ｜ 前回報告本文のコード改行差によるハッシュ差異を再現した。修正後の `tests/test_llm_catalog_migration.py`（15,147 bytes、304行、LF、15テスト）はChatGPT Webで実ファイルを直接照合し、SHA-256の完全一致を確認した。
+
+#### 検証結果と申し送り
+
+- Windows側の実行報告 ｜ 既存回帰898/898 PASS、3g初回新規統合11/11 PASS、CORRECTIVE-R1追加4/4 PASS、3g統合15/15 PASS、逆順15/15 PASS。公開API127件を含む複合試験と全回帰913/913 PASS。公開Facade smoke PASS、live LLM checkのみ意図どおりSKIP。レビュー済み12ファイルのSHA-256一致。実API送信0件。
+- ChatGPT Webの正式レビュー結果（提供記録） ｜ 独立環境で公開関数にFacade実体を直接割り当て、独立抽出統合試験14/14 PASS、遅延import追加確認PASS。
+- 未検証 ｜ 固定SDKによるHTTP送信JSONのシリアライズ、実サービスでのモデル名と上限値の受理、Grok推論設定とtemperatureの実サービス互換性、SDK内部の通信再試行、実サービスの絶対最大出力値、rawモード、終了理由、usage、DesktopMinaとVoiceMysteryへの新FW適用。
+
+Phase 3 IN_PROGRESS。次は FW-610-3h READY / NOT_AUTHORIZED。固定SDKの送信引数を検証する。

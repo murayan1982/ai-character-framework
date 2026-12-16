@@ -8,21 +8,25 @@ It should not contain runtime secrets or user-specific environment values.
 LLM_CATALOG = {
     "gemini_fast": {
         "provider": "google",
-        "model": "gemini-3.1-flash-lite-preview",
+        "model": "gemini-3.1-flash-lite",
     },
     "grok_fast": {
         "provider": "xai",
-        "model": "grok-4-fast-non-reasoning",
+        "model": "grok-4.3",
+        "reasoning_effort": "none",
     },
     "grok_reasoning": {
         "provider": "xai",
-        "model": "grok-4-fast-reasoning",
+        "model": "grok-4.3",
+        "reasoning_effort": "low",
     },
     "openai_fast": {
         "provider": "openai",
-        "model": "gpt-4o-mini",
+        "model": "gpt-6-luna",
     },
 }
+
+DEFAULT_LLM_KEYS = {"google": "gemini_fast", "xai": "grok_fast", "openai": "openai_fast"}
 
 LLM_ROUTES = {
     "chat": {

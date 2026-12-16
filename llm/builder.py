@@ -1,12 +1,14 @@
-from llm.factory import create_llm, get_supported_llm_providers
+from llm.factory import (
+    create_llm, get_supported_llm_providers, resolve_catalog_entry, validate_default_entries,
+)
 from llm.fallback_llm import FallbackLLM
-from llm.router_llm import RouterLLM
 from registry.llm import LLM_CATALOG, LLM_ROUTES
 
 
 def _resolve_llm_config(llm_name: str) -> dict:
     if llm_name not in LLM_CATALOG:
         raise ValueError(f"Unknown LLM catalog entry: {llm_name}")
+    resolve_catalog_entry(llm_name, LLM_CATALOG)
     return LLM_CATALOG[llm_name]
 
 
@@ -17,6 +19,8 @@ def validate_llm_registry() -> None:
     This check intentionally does not validate API keys or perform network calls.
     Runtime secrets are validated only when a provider is instantiated.
     """
+    from registry.llm import DEFAULT_LLM_KEYS
+
     supported_providers = get_supported_llm_providers()
 
     if not isinstance(LLM_CATALOG, dict):
@@ -46,6 +50,10 @@ def validate_llm_registry() -> None:
                 f"LLM catalog entry '{llm_name}' uses unsupported provider "
                 f"'{provider}'. Supported providers: {sorted(supported_providers)}"
             )
+
+        resolve_catalog_entry(llm_name, LLM_CATALOG)
+
+    validate_default_entries(DEFAULT_LLM_KEYS, LLM_CATALOG)
 
     for route_name, route_config in LLM_ROUTES.items():
         if not isinstance(route_name, str) or not route_name:
@@ -79,9 +87,13 @@ def validate_llm_registry() -> None:
 def _build_single_llm(llm_name: str, system_instruction: str):
     llm_config = _resolve_llm_config(llm_name)
 
+    options = {}
+    if "reasoning_effort" in llm_config:
+        options["reasoning_effort"] = llm_config["reasoning_effort"]
     return create_llm(
         provider=llm_config["provider"],
         model=llm_config["model"],
+        **options,
         system_instruction=system_instruction,
     )
 
@@ -105,6 +117,7 @@ def _build_fallback_llm(route_config: dict, system_instruction: str):
 
 def build_llm(system_instruction: str):
     validate_llm_registry()
+    from llm.router_llm import RouterLLM
 
     chat_llm = _build_fallback_llm(
         route_config=LLM_ROUTES["chat"],

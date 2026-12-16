@@ -61,7 +61,8 @@ class GenerationIntegrationTests(unittest.TestCase):
         def legacy(provider, system_instruction, model):
             return SimpleNamespace(provider=provider, model=model)
 
-        with patch.object(factory, "create_llm", legacy):
+        old = {"provider": "xai", "model": "grok-4-fast-non-reasoning"}
+        with patch.object(factory, "create_llm", legacy), patch.dict(LLM_CATALOG, grok_fast=old):
             for alias, provider in (("gemini", "google"), ("grok", "xai")):
                 session = create("text_chat", "demo", alias, "old", project_root="root")
                 self.config.assert_called_with(
@@ -108,6 +109,7 @@ class GenerationIntegrationTests(unittest.TestCase):
         self.prompt.assert_not_called()
         self.load.assert_not_called()
 
+    @patch.dict(LLM_CATALOG, grok_fast={"provider": "xai", "model": "grok-4-fast-non-reasoning"})
     def test_production_rejects_extensions_before_loading(self):
         for provider in (None, "openai", "gemini", "grok"):
             cases = [{"response_mode": "raw"}]
@@ -115,7 +117,8 @@ class GenerationIntegrationTests(unittest.TestCase):
                 cases.extend([{"max_output_tokens": 65537},
                               {"model": "unknown", "max_output_tokens": 1000}])
             else:
-                cases.extend([{"max_output_tokens": 1000}, {"max_output_tokens": 8192}])
+                old = {"model": "gpt-4o-mini"} if provider == "openai" else {}
+                cases.extend(dict(old, max_output_tokens=n) for n in (1000, 8192))
             for kwargs in cases:
                 with self.assertRaises(facade.FacadeProviderError) as caught:
                     create(provider=provider, **kwargs)

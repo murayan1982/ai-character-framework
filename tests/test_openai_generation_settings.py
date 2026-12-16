@@ -90,13 +90,15 @@ class OpenAIGenerationTests(unittest.TestCase):
         for provider in ("google", "xai"):
             self.assertEqual(factory._generation_capabilities(provider, LUNA),
                              factory.GenerationCapabilities())
-        self.assertEqual(LLM_CATALOG["openai_fast"]["model"], "gpt-4o-mini")
+        self.assertEqual(LLM_CATALOG["openai_fast"]["model"], LUNA)
 
     def test_rejection_before_engine_load(self):
         with patch.object(factory, "_load_engine_class") as load:
-            for model in (None, "gpt-4o-mini", LUNA + "-preview", "x" + LUNA, LUNA.upper()):
+            for model in ("unknown", "gpt-4o-mini", LUNA + "-preview", "x" + LUNA, LUNA.upper()):
                 with self.subTest(model=model), self.assertRaises(facade.FacadeProviderError):
                     self.session(model, max_output_tokens=1000)
+            with self.assertRaises(facade.FacadeProviderError):
+                self.session(None, max_output_tokens=128001)
             for kwargs in ({"max_output_tokens": 128001}, {"response_mode": "raw"}):
                 with self.assertRaises(facade.FacadeProviderError):
                     self.session(**kwargs)

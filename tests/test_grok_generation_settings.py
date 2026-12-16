@@ -18,7 +18,7 @@ from registry import llm as registry
 
 MODEL = "grok-4.3"
 OLD = ("grok-4-fast-non-reasoning", "grok-4-fast-reasoning")
-GEMINI = "gemini-3.1-flash-lite-preview"
+GEMINI = "gemini-3.1-flash-lite"
 
 
 def settings(limit):
@@ -110,6 +110,7 @@ class GrokGenerationTests(unittest.TestCase):
             load.assert_not_called()
         self.client.assert_not_called()
 
+    @patch.dict(registry.LLM_CATALOG, grok_fast={"provider": "xai", "model": OLD[0]})
     def test_facade_preflight(self):
         with patch.object(factory, "_load_engine_class") as load:
             for provider, model, limit in (
@@ -123,12 +124,12 @@ class GrokGenerationTests(unittest.TestCase):
         self.client.assert_not_called()
 
     def test_default_route_without_limit(self):
-        self.assertEqual(session(model=None)._llm.model_name, OLD[0])
+        self.assertEqual(session(model=None)._llm.model_name, MODEL)
         with patch.object(factory, "create_llm") as build:
             session(None, None)
             self.assertEqual(build.call_args_list, [
                 call(provider="google", system_instruction="system", model=GEMINI),
-                call(provider="xai", system_instruction="system", model=OLD[0]),
+                call(provider="xai", system_instruction="system", model=MODEL, reasoning_effort="none"),
             ])
 
     def test_legacy_calls(self):

@@ -15,7 +15,7 @@ from llm.grok_engine import GrokEngine
 from registry import llm as registry
 
 
-GEMINI = "gemini-3.1-flash-lite-preview"
+GEMINI = "gemini-3.1-flash-lite"
 GROK = "grok-4.3"
 OLD = "grok-4-fast-non-reasoning"
 
@@ -65,6 +65,8 @@ def catalog(primary=GEMINI, fallback=GROK):
     entries = deepcopy(registry.LLM_CATALOG)
     entries["gemini_fast"]["model"] = primary
     entries["grok_fast"]["model"] = fallback
+    if fallback != GROK:
+        entries["grok_fast"].pop("reasoning_effort", None)
     return patch.object(registry, "LLM_CATALOG", entries)
 
 
@@ -258,7 +260,8 @@ class DefaultRouteTests(unittest.TestCase):
                 users = [m["content"] for m in x.requests[-1]["messages"] if m["role"] == "user"]
                 self.assertEqual(users, [text] * (2 if text == "B" else 1))
 
-    def test_production_defaults(self):
+    @catalog(fallback=OLD)
+    def test_legacy_catalog_defaults(self):
         for options in ({}, {"max_output_tokens": None}):
             chat = create(**options)
             g, x = self.clients(chat)
@@ -272,6 +275,7 @@ class DefaultRouteTests(unittest.TestCase):
             self.assertEqual(x.requests[0]["max_tokens"], 1000)
             self.assertNotIn("max_completion_tokens", x.requests[0])
 
-    def test_production_rejects_explicit_limits(self):
+    @catalog(fallback=OLD)
+    def test_legacy_catalog_rejects_explicit_limits(self):
         for limit in (1000, 8192):
             self.reject(max_output_tokens=limit)
