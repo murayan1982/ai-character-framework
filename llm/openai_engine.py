@@ -49,6 +49,9 @@ class OpenAIEngine(BaseLLM):
         ]
 
     def ask_stream(self, text: str) -> Generator[Tuple[str, List[str]], None, None]:
+        yield from self._stream_observed(text, None)
+
+    def _stream_observed(self, text, attempt):
         self.history.append({"role": "user", "content": text})
 
         try:
@@ -74,7 +77,13 @@ class OpenAIEngine(BaseLLM):
             buffer = ""
 
             for chunk in stream:
-                delta = chunk.choices[0].delta.content
+                if attempt is not None and not chunk.choices:
+                    # Observe usage without bypassing the legacy first-choice requirement.
+                    attempt.chat_chunk(chunk, None, None)
+                choice = chunk.choices[0]
+                delta = choice.delta.content
+                if attempt is not None:
+                    attempt.chat_chunk(chunk, choice, delta)
                 if not delta:
                     continue
 

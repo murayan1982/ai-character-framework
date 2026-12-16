@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-16 · Phase 3 COMPLETED / ACCEPTED / CLOSED · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-17 · Phase 4 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入22件（Phase 0〜3）、未承認20件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入23件（Phase 0〜3とFW-610-4a）、未承認19件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -28,7 +28,7 @@
 | FW-610-3f | 既定ルート両方の対応可否と伝達 | ACCEPTED |
 | FW-610-3g | 3社のカタログと既定モデル解決を更新。3c〜3fと同時に整合確認 | ACCEPTED |
 | FW-610-3h | モデル別の推論・温度・上限を送信直前まで検証 | ACCEPTED |
-| FW-610-4a | 要求・試行単位の内部結果を分離 | NOT_AUTHORIZED |
+| FW-610-4a | 要求・試行単位の内部結果を分離 | ACCEPTED |
 | FW-610-4b | 終了理由の正規化 | NOT_AUTHORIZED |
 | FW-610-4c | usageの個別欠損処理 | NOT_AUTHORIZED |
 | FW-610-4d | TextChatResultと成功判定の統合 | NOT_AUTHORIZED |
@@ -368,3 +368,33 @@ Phase 3の受入は、実プロバイダーへの接続確認やv6.1.0全体の�
 Phase 4 READY / NOT_AUTHORIZED。次は FW-610-4a READY / NOT_AUTHORIZED（要求・試行単位の内部結果を分離）。
 
 Phase 4以降に、要求と個別試行の結果分離、終了理由の取得・正規化、出力上限到達・拒否・中断・理由不明の識別、usage取得、rawモードと固有のfallback条件、部分応答の取り扱い、利用アプリへの新FW適用、実プロバイダー検証、リリース準備を引き継ぐ。
+
+### FW-610-4a 受入記録
+
+2026-12-17 ｜ FW-610-4a ACCEPTED / CLOSED ｜ 基点 `251f11f89d190bd5d6d48812b49e5b96d73c8361`
+
+| レビュー済みファイル | Git blob SHA-256（LF） |
+|---|---|
+| `framework/_text_generation_result.py` | `70611d8cc538d9fefe5348d5633f68b5e52978ee708648b7cbf6ecd6f344b2c8` |
+| `framework/facade.py` | `244f15cdc1a33ee96e76fae5f40c2af2903da470d1c74b0882d0fbdbfcc29536` |
+| `llm/fallback_llm.py` | `c38a72fe546f85ae6305aa62e8a272c8bc835c09e385bbeee642e23eff1f8705` |
+| `llm/openai_engine.py` | `8550c4b3a3666c4e88fa47f2ae784a5a81303de6440d48a777342a4fc3cc2942` |
+| `llm/gemini_engine.py` | `c8d826fbeb1afd13a8f92426650cc6e93ed58d016f7b6710b79862550108bb90` |
+| `llm/grok_engine.py` | `7682978cfff88ee03841c15b1a150d7b8a4bd56310c6e81e4790b8060c33107e` |
+| `tests/test_text_generation_attempts.py` | `3a76cf354c5f794b61e31ef4e4c98fe5d89ad37512cc392ae0cc7a240762cfc2` |
+
+公開3入口の生成呼び出しを各1要求として扱い、既存のSessionId・TurnId・GenerationIdと要求内の試行番号で結果を分離した。各試行のタグ処理前本文、未正規化の終了情報・usage、実行状態を不変のスナップショットにし、最終試行の欠損を先行試行の値で補わない。reset・close後の旧試行からの遅延観測を破棄し、例外や途中終了でも収集器を解放する。
+
+#### 修正の正式受入
+
+- FW-610-4a-CORRECTIVE-R1 ACCEPTED / CLOSED ｜ FINDING-01 RESOLVED。OpenAI・Grokのusage付き空choicesでも既存characterの失敗判定とfallback条件を維持した。FINDING-02 RESOLVED。直接指定の旧Engineに新たなcloseを転送せず、解放時例外の公開伝播を防いだ。
+- FW-610-4a-CORRECTIVE-R2 ACCEPTED / CLOSED ｜ FINDING-03 RESOLVED。ルート内のprimary・fallbackでは処理中の旧Engineを解放する。解放時例外だけを隔離し、基点で発生していた意図しないfallback起動と例外詳細の出力を防ぐ変更を正式受入範囲に含めた。通常の生成例外と切替条件は維持した。
+
+#### 検証結果と申し送り
+
+- Windows側のオフライン検証 ｜ 新規32/32 PASS（4a 18件、R1 7件、R2 7件）、既存回帰921/921 PASS、全回帰953/953 PASS。公開Facade smoke PASS、live LLM checkのみ意図どおりSKIP。ルート公開API127件、`TextChatResult` 既存6フィールドを維持。実API送信0件。
+- ChatGPT Webの正式レビュー結果（提供記録） ｜ 独立再実行32/32 PASS、追加の単独FallbackLLM検証4/4 PASS。
+- T610-06・T610-18 ｜ 4aでは1,000と8,192の交互・並行要求および失敗・resetを挟む連続要求での内部結果分離に限って受け入れた。正規化後の終了理由・usage、rawの部分履歴隔離を含む後続の統合検証は未実施。
+- 4b以降の未実施事項 ｜ 終了理由の正規化、usageの個別欠損処理、公開結果と成功判定の統合、raw本文と固有のfallback条件、履歴の復元、通知・中断・closeの競合制御、実プロバイダー検証。
+
+Phase 4 IN_PROGRESS。正式受入23/42件（54.8%）、未承認19件。次は FW-610-4b READY / NOT_AUTHORIZED（終了理由の正規化）。

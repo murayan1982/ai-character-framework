@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 from framework.text_generation_settings import InvalidGenerationSettings, TextGenerationSettings
 from framework.version import TEXT_CHAT_API_VERSION
 from framework.identity import EventSequence, GenerationId, SessionId, TurnId
+from framework._text_generation_result import _GenerationRequestContext
 from framework.lifecycle import RealtimePhase, TurnOutcome
 from framework.realtime import (
     RealtimeErrorCode,
@@ -150,6 +151,7 @@ class TextChatSession:
         self._next_realtime_event_sequence = EventSequence.first()
         self._realtime_event_callbacks: list[Callable[[RealtimeEvent], None]] = []
         self._realtime_event_lock = RLock()
+        self._generation_requests: set[_GenerationRequestContext] = set()
         self._active_realtime_turn_context: _TextChatRealtimeTurnContext | None = None
         self._fw_public_closed = False
         self._last_close_result: SessionCloseResult | None = None
@@ -414,6 +416,7 @@ class TextChatSession:
                 public_metadata={"boundary": "text_chat"},
             )
             self._fw_public_closed = True
+            self._release_generation_requests()
             self._interrupt_requested = True
 
         callback_result = SessionCleanupResult.not_required(
@@ -545,9 +548,22 @@ class TextChatSession:
         )
     def ask_stream(self, text: str) -> Generator[str, None, None]:
         """Send one text turn and yield assistant response chunks."""
-        if self.is_closed:
-            return
-        context = self._new_realtime_turn_context(text)
+        with self._realtime_event_lock:
+            if self.is_closed:
+                return
+            context = self._new_realtime_turn_context(text)
+            request = _GenerationRequestContext(context)
+            self._generation_requests.add(request)
+        stream = request.stream(self._llm, text)
+        try:
+            yield from self._stream_turn(context, stream)
+        finally:
+            with self._realtime_event_lock:
+                self._generation_requests.discard(request)
+                request.release()
+            stream.close()
+
+    def _stream_turn(self, context, stream):
         self._active_realtime_turn_context = context
         self._interrupt_requested = False
         self._set_state("responding")
@@ -576,7 +592,7 @@ class TextChatSession:
         response_parts: list[str] = []
         delta_index = 0
         try:
-            for chunk, _emotions in self._llm.ask_stream(text):
+            for chunk, _emotions in stream:
                 if self.is_closed:
                     break
                 if self._interrupt_requested:
@@ -680,8 +696,15 @@ class TextChatSession:
             ):
                 self._set_state("idle")
 
+    def _release_generation_requests(self):
+        for request in self._generation_requests:
+            request.release()
+        self._generation_requests.clear()
+
     def reset(self) -> None:
         """Reset provider-owned conversation state when supported."""
+        with self._realtime_event_lock:
+            self._release_generation_requests()
         self._llm.reset_session()
         self._emit_event("reset")
         self._set_state("idle")

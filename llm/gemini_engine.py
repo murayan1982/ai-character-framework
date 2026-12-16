@@ -64,6 +64,9 @@ class GeminiEngine(BaseLLM):
         )
 
     def ask_stream(self, text: str) -> Generator[Tuple[str, List[str]], None, None]:
+        yield from self._stream_observed(text, None)
+
+    def _stream_observed(self, text, attempt):
         self.turn_count += 1
 
         if self.turn_count > 10:
@@ -82,10 +85,13 @@ class GeminiEngine(BaseLLM):
             buffer = ""
 
             for chunk in response:
-                if not chunk.text:
+                text_part = chunk.text
+                if attempt is not None:
+                    attempt.gemini_chunk(chunk, text_part)
+                if not text_part:
                     continue
 
-                buffer += chunk.text
+                buffer += text_part
 
                 if "[" in buffer:
                     if "]" in buffer:

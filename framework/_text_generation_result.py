@@ -1,0 +1,165 @@
+"""Request-local stream observations. No SDK objects or public result policy."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+from threading import RLock
+from typing import Literal
+
+from .identity import GenerationId, SessionId, TurnId
+
+
+_State = Literal["completed", "failed", "cancelled"]
+_Usage = tuple[tuple[str, int | float | bool | str | None], ...]
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _GenerationAttemptResult:
+    session_id: SessionId
+    turn_id: TurnId
+    generation_id: GenerationId
+    number: int
+    provider: str | None
+    model: str | None
+    state: _State
+    body: str
+    finishes: tuple[str | int, ...]
+    usages: tuple[_Usage, ...]
+
+
+def _read(obj, name):
+    # Optional metadata must never turn a successful stream into a retry.
+    try:
+        return getattr(obj, name, None)
+    except Exception:
+        return None
+
+
+def _hook(engine, name):
+    # An old subclass overriding ask_stream must not inherit a bypass.
+    if "ask_stream" in getattr(engine, "__dict__", {}):
+        return None
+    for cls in type(engine).__mro__:
+        if name in vars(cls):
+            return getattr(engine, name)
+        if "ask_stream" in vars(cls):
+            break
+    return None
+
+
+class _GenerationAttempt:
+    def __init__(self, request, number, provider, model):
+        self.request = request
+        self.number = number
+        self.provider = provider
+        self.model = model
+        self._parts = []
+        self._finishes = []
+        self._usages = []
+
+    def _observe(self, text, finish, usage, fields):
+        if isinstance(finish, Enum):
+            finish = _read(finish, "value")
+        values = []
+        if usage is not None:
+            for key in fields:
+                value = _read(usage, key)
+                values.append((key, value if type(value) in (int, float, bool, str) else None))
+        with self.request._lock:
+            if self.request.active is not self:
+                return
+            if type(text) is str and text:
+                self._parts.append(text)
+            if type(finish) in (str, int):
+                self._finishes.append(finish)
+            if usage is not None:
+                self._usages.append(tuple(values))
+
+    def chat_chunk(self, chunk, choice, text):
+        self._observe(text, _read(choice, "finish_reason"), _read(chunk, "usage"),
+                      ("prompt_tokens", "completion_tokens", "total_tokens"))
+
+    def gemini_chunk(self, chunk, text):
+        candidates = _read(chunk, "candidates")
+        first = candidates[0] if type(candidates) in (list, tuple) and candidates else None
+        self._observe(text, _read(first, "finish_reason"), _read(chunk, "usage_metadata"),
+                      ("prompt_token_count", "candidates_token_count", "total_token_count"))
+
+    def finish(self, state: _State):
+        request = self.request
+        with request._lock:
+            if request.active is not self:
+                return
+            request.active = None
+            request.result = _GenerationAttemptResult(
+                request.session_id, request.turn_id, request.generation_id,
+                self.number, self.provider, self.model, state,
+                "".join(self._parts), tuple(self._finishes), tuple(self._usages),
+            )
+            self._parts.clear()
+            self._finishes.clear()
+            self._usages.clear()
+
+
+def _direct_stream(source):
+    # The legacy facade consumed the iterator without delegating close.
+    for item in source:
+        yield item
+
+
+class _GenerationRequestContext:
+    """A turn owns one live attempt or its final snapshot, never a prior result."""
+
+    def __init__(self, turn):
+        self.session_id = turn.session_id
+        self.turn_id = turn.turn_id
+        self.generation_id = turn.generation_id
+        self._lock = RLock()
+        self._released = False
+        self._count = 0
+        self.active: _GenerationAttempt | None = None
+        self.result: _GenerationAttemptResult | None = None
+
+    def release(self):
+        with self._lock:
+            self._released = True
+            if self.active is not None:
+                self.active.finish("cancelled")
+
+    def stream(self, engine, text):
+        route = _hook(engine, "_stream_request")
+        if route is not None:
+            yield from route(text, self)
+        else:
+            yield from self.run(engine, text)
+
+    def run(self, engine, text, *, legacy_stream=_direct_stream):
+        provider = _read(engine, "provider_name")
+        model = _read(engine, "model_name")
+        with self._lock:
+            if self._released:
+                attempt = None
+            else:
+                self._count += 1
+                self.result = None
+                self.active = attempt = _GenerationAttempt(
+                    self, self._count, provider if type(provider) is str else None,
+                    model if type(model) is str else None,
+                )
+        # An invalidated character stream may continue, but cannot collect data.
+        if attempt is None:
+            yield from legacy_stream(engine.ask_stream(text))
+            return
+        state = "cancelled"
+        try:
+            observed = _hook(engine, "_stream_observed")
+            if observed is None:
+                yield from legacy_stream(engine.ask_stream(text))
+            else:
+                yield from observed(text, attempt)
+            state = "completed"
+        except Exception:
+            state = "failed"
+            raise
+        finally:
+            attempt.finish(state)
