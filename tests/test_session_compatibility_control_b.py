@@ -244,6 +244,8 @@ class SessionCompatibilityControlBTests(unittest.TestCase):
                 "provider",
                 "model",
                 "project_root",
+                "max_output_tokens",
+                "response_mode",
             ),
             framework.create_voice_input_session: (
                 "project_root",

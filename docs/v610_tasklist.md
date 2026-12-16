@@ -2,7 +2,7 @@
 
 2026-12-16 · Phase 3 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入15件（Phase 0〜2とFW-610-3a）、未承認27件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入16件（Phase 0〜2とFW-610-3a・3b）、未承認26件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -21,7 +21,7 @@
 | FW-610-2g | モデル別引数、明示値優先、料金差、アプリ移行契約を2f前に整理 | ACCEPTED |
 | FW-610-2f | D1〜D7を独立レビューし採否と残課題を記録 | ACCEPTED |
 | FW-610-3a | セッション設定と送信前検証 | ACCEPTED |
-| FW-610-3b | facade・factoryの伝達と既定値維持 | NOT_AUTHORIZED |
+| FW-610-3b | facade・factoryの伝達と既定値維持 | ACCEPTED |
 | FW-610-3c | OpenAI引数の伝達 | NOT_AUTHORIZED |
 | FW-610-3d | Geminiの作成・再作成時の設定保持 | NOT_AUTHORIZED |
 | FW-610-3e | Grok引数の伝達 | NOT_AUTHORIZED |
@@ -126,3 +126,36 @@ D1〜D7の最終判断は詳細設計の2fを参照。受入は設計記録に�
 | T610-06 | 1,000と8,192の設定を交互・並行に生成して分離を確認 | 実セッションでの設定分離 |
 
 公開Facadeへの接続は後続タスクで行う。次は FW-610-3b READY / NOT_AUTHORIZED。
+
+### FW-610-3b 受入記録
+
+2026-12-16 ｜ FW-610-3b・CORRECTIVE-R2 ACCEPTED / CLOSED ｜ 基点 `8b1c2878445bf37646dac2993b3f228c185ba96f`
+
+| レビュー済みファイル | SHA-256 |
+|---|---|
+| `framework/facade.py` | `8fe9a504569efe328aca27490f0b3b46047672c0a0f44c7810e047eb10abe418` |
+| `llm/factory.py`（作業ツリー・CRLF） | `aeb1c20604a623fa89fd5f3c6045f3659759168aada7c82e807fd3f015b35246` |
+| `llm/factory.py`（Git index・LF） | `a09b964075ddde4054a89069337986f7759b436f6799e07cf2cbcbc63890dd90` |
+| `tests/test_session_compatibility_control_b.py` | `8799fe5d0fc890f5b711962b6257aa3be2c1dfb92dbd27c9a830ec74d4599965` |
+| `tests/test_text_generation_settings_integration.py` | `aa71561a5581d541aa533b1957226439f44a334a0e94ce2f1acb5697bba62bef` |
+
+公開factory `create_text_chat_session` にキーワード専用の `max_output_tokens` と `response_mode` を追加し、セッションごとに不変の `TextGenerationSettings` を保持する。直接経路と既定ルートの全候補をSDK生成前に検証し、未対応の明示上限やrawを拒否する。設定を外した暗黙の再試行は禁止。ルート公開APIは127件、SDKは遅延importを維持した。
+
+- R1 ｜ 既存署名テストの期待引数に2行だけ追加。既存assertの削除・緩和なし。
+- R2 ｜ エンジン構築時の例外型の不一致を修正前に24ケースで再現し、修正後に解消。既存経路ではValueErrorのみFacadeProviderErrorに変換し、他の例外は従来どおり伝播する。新規設定経路では固定メッセージのFacadeProviderErrorに変換する。
+- 新規統合14/14 PASS、3a単体11/11 PASS、全回帰853/853 PASS。独立レビュー13/13 PASS（依存部分を分離）。実API送信0件。
+
+#### FW-610-3b の検証範囲
+
+| 試験 | 確認済み（オフライン） | 未実施 |
+|---|---|---|
+| T610-01 | 既存4位置引数、既定1,000、旧factory呼び出し | 実生成時の感情処理 |
+| T610-02 | Noneと省略で同じ設定・既定経路 | 実SDK送信引数の一致 |
+| T610-03 | 不正入力をリソース読込前に拒否。未対応・上限超過時のエンジンロード0回 | 実エンジンの送信境界 |
+| T610-04 | 直接経路で対応Fakeへ明示8,192を伝達 | 実プロバイダーへの設定反映と3社の実SDK送信引数・回数 |
+| T610-05 | 既定ルートの両Fakeに同一設定を伝達。65,536を許可し、65,537や片方のraw非対応を両候補の生成前に拒否 | 本番モデル別の能力解決 |
+| T610-06 | Fakeで並行作成したセッションの設定分離 | 実生成時の履歴・結果分離 |
+| T610-19 | 不正入力と新規設定の構築例外で偽の秘密値・本文を公開メッセージに含めない | 生成中の診断・追加メタデータ |
+| T610-20 | 公開署名、旧呼び出し、Fake、manifest、SDK未ロード、既存回帰 | DRCなど個別アプリとの統合 |
+
+raw本文処理、終了理由、usageの取得は未実施。Phase 3 IN_PROGRESS。次は FW-610-3c READY / NOT_AUTHORIZED。

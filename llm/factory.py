@@ -1,3 +1,9 @@
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    from framework.text_generation_settings import TextGenerationSettings
+
+
 LLM_PROVIDER_MODULES = {
     "google": ("llm.gemini_engine", "GeminiEngine"),
     "xai": ("llm.grok_engine", "GrokEngine"),
@@ -32,9 +38,52 @@ def _load_engine_class(provider: str):
         ) from e
 
 
-def create_llm(provider: str, system_instruction: str, model: str):
-    engine_cls = _load_engine_class(provider)
+class GenerationCapabilities(NamedTuple):
+    supported_max: int | None = None
+    raw: bool = False
 
+
+def _generation_capabilities(provider: str, model: str) -> GenerationCapabilities:
+    # No production adapter supports the extended contract yet.
+    return GenerationCapabilities()
+
+
+def requires_generation_support(settings: "TextGenerationSettings") -> bool:
+    return settings.max_output_tokens_explicit or settings.response_mode == "raw"
+
+
+def validate_generation_settings(
+    provider: str, model: str, *, settings: "TextGenerationSettings"
+) -> None:
+    if not requires_generation_support(settings):
+        return
+
+    from framework.text_generation_settings import (
+        UnsupportedGenerationLimit,
+        validate_output_limit,
+    )
+
+    capabilities = _generation_capabilities(provider, model)
+    if settings.max_output_tokens_explicit:
+        if capabilities.supported_max is None:
+            raise UnsupportedGenerationLimit("Explicit output limits are unsupported")
+        validate_output_limit(settings, supported_max=capabilities.supported_max)
+    if settings.response_mode == "raw" and not capabilities.raw:
+        raise ValueError("Raw responses are unsupported")
+
+
+def create_llm(
+    provider: str,
+    system_instruction: str,
+    model: str,
+    *,
+    settings: "TextGenerationSettings | None" = None,
+):
+    if settings is not None and requires_generation_support(settings):
+        validate_generation_settings(provider, model, settings=settings)
+        engine_cls = _load_engine_class(provider)
+        return engine_cls(system_instruction=system_instruction, model=model, settings=settings)
+    engine_cls = _load_engine_class(provider)
     return engine_cls(
         system_instruction=system_instruction,
         model=model,

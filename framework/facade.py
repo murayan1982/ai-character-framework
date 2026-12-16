@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import RLock
-from typing import TYPE_CHECKING, Callable, Generator, Mapping
+from typing import TYPE_CHECKING, Callable, Generator, Literal, Mapping
 
 from llm.base import BaseLLM
 from config.prompt_builder import build_final_system_instruction
@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from framework.session_close import SessionCloseResult
     from framework.session_compatibility import SessionCompatibilityProfile
 
+from framework.text_generation_settings import InvalidGenerationSettings, TextGenerationSettings
 from framework.version import TEXT_CHAT_API_VERSION
 from framework.identity import EventSequence, GenerationId, SessionId, TurnId
 from framework.lifecycle import RealtimePhase, TurnOutcome
@@ -135,7 +136,10 @@ class TextChatSession:
     It owns one LLM instance and exposes simple text-only turn methods.
     """
 
-    def __init__(self, llm: BaseLLM, info: TextChatSessionInfo):
+    def __init__(
+        self, llm: BaseLLM, info: TextChatSessionInfo, *, settings: TextGenerationSettings | None = None
+    ):
+        self._settings = settings if settings is not None else TextGenerationSettings()
         self._llm = llm
         self.info = info
         self._interrupt_requested = False
@@ -914,24 +918,13 @@ def _build_system_instruction(config: "RuntimeConfig") -> str:
     return build_final_system_instruction(config)
 
 
-def _build_catalog_llm(llm_name: str, system_instruction: str) -> BaseLLM:
-    """Build one catalog LLM without importing the full runtime builder."""
-    from llm.factory import create_llm
+def _resolve_catalog_llm(llm_name: str) -> tuple[str, str]:
     from registry.llm import LLM_CATALOG
 
     if llm_name not in LLM_CATALOG:
-        raise FacadeProviderError(f"Unknown LLM catalog entry: {llm_name}")
-
-    llm_config = LLM_CATALOG[llm_name]
-
-    try:
-        return create_llm(
-            provider=llm_config["provider"],
-            model=llm_config["model"],
-            system_instruction=system_instruction,
-        )
-    except ValueError as e:
-        raise FacadeProviderError(str(e)) from e
+        raise FacadeProviderError("Unknown LLM catalog entry")
+    entry = LLM_CATALOG[llm_name]
+    return entry["provider"], entry["model"]
 
 
 def _normalize_provider(provider: str) -> str:
@@ -981,24 +974,6 @@ def _resolve_provider_model(
     return resolved_provider, resolved_model
 
 
-def _build_direct_provider_llm(
-    provider: str,
-    model: str,
-    system_instruction: str,
-) -> BaseLLM:
-    """Build one explicitly selected provider/model for facade integration use."""
-    from llm.factory import create_llm
-
-    try:
-        return create_llm(
-            provider=provider,
-            model=model,
-            system_instruction=system_instruction,
-        )
-    except ValueError as e:
-        raise FacadeProviderError(str(e)) from e
-
-
 def _build_text_chat_info(
     config: "RuntimeConfig",
     provider: str | None,
@@ -1036,28 +1011,48 @@ def _build_text_chat_info(
 def _build_text_chat_llm(
     system_instruction: str,
     info: TextChatSessionInfo,
+    *,
+    settings: TextGenerationSettings,
 ) -> BaseLLM:
-    """Build the public facade's text-chat LLM path.
+    from llm.factory import create_llm, requires_generation_support, validate_generation_settings
 
-    In direct provider mode, the facade builds exactly one provider/model pair.
-    In default route mode, it keeps the chat route with fallback while hiding
-    internal route members from the public info model.
-    """
     if info.provider and info.model:
-        return _build_direct_provider_llm(
-            provider=info.provider,
-            model=info.model,
-            system_instruction=system_instruction,
-        )
+        candidates = [(info.provider, info.model)]
+    else:
+        from registry.llm import LLM_ROUTES
+
+        route = LLM_ROUTES["chat"]
+        candidates = [_resolve_catalog_llm(route[key]) for key in ("primary", "fallback")]
+
+    # Keep the original three arguments for legacy factories.
+    options = {}
+    extended = requires_generation_support(settings)
+    if extended:
+        # Check the entire route before loading even the primary engine.
+        try:
+            for provider, model in candidates:
+                validate_generation_settings(provider, model, settings=settings)
+        except ValueError:
+            raise FacadeProviderError("Unsupported text generation settings") from None
+        options["settings"] = settings
+    try:
+        engines = [
+            create_llm(
+                provider=provider, system_instruction=system_instruction, model=model, **options
+            )
+            for provider, model in candidates
+        ]
+    except Exception as exc:
+        if not extended and not isinstance(exc, ValueError):
+            raise
+        raise FacadeProviderError("Unable to configure text generation") from None
+
+    if len(engines) == 1:
+        return engines[0]
 
     from llm.fallback_llm import FallbackLLM
-    from registry.llm import LLM_ROUTES
 
-    route_config = LLM_ROUTES["chat"]
-    primary = _build_catalog_llm(route_config["primary"], system_instruction)
-    fallback = _build_catalog_llm(route_config["fallback"], system_instruction)
-
-    return FallbackLLM(primary, fallback)
+    return FallbackLLM(*engines)
 
 
 def create_text_chat_session(
@@ -1067,6 +1062,8 @@ def create_text_chat_session(
     model: str | None = None,
     *,
     project_root: str | Path | None = None,
+    max_output_tokens: int | None = None,
+    response_mode: Literal["character", "raw"] = "character",
 ) -> TextChatSession:
     """Create a text-only chat session without starting the app runtime loop.
 
@@ -1081,7 +1078,16 @@ def create_text_chat_session(
             provider is omitted.
         project_root: Optional compatibility root for preset and character
             resources. Provider configuration is not resolved from this path.
+        max_output_tokens: Explicit output limit. None keeps the legacy default.
+        response_mode: Explicit limits and raw mode require support on every candidate.
     """
+    try:
+        settings = TextGenerationSettings(
+            max_output_tokens=max_output_tokens, response_mode=response_mode
+        )
+    except InvalidGenerationSettings:
+        raise FacadeConfigError("Invalid text generation settings") from None
+
     config = _load_facade_config(
         preset=preset,
         character_name=character_name,
@@ -1096,8 +1102,9 @@ def create_text_chat_session(
     llm = _build_text_chat_llm(
         system_instruction=system_instruction,
         info=info,
+        settings=settings,
     )
-    return TextChatSession(llm, info)
+    return TextChatSession(llm, info, settings=settings)
 
 def _text_chat_response_to_text(response: object) -> str | None:
     """Convert known public-ish text response shapes into plain text."""
