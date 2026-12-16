@@ -2,7 +2,7 @@
 
 2026-12-16 · Phase 3 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入19件（Phase 0〜2とFW-610-3a〜3e）、未承認23件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入20件（Phase 0〜2とFW-610-3a〜3f）、未承認22件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -25,7 +25,7 @@
 | FW-610-3c | OpenAI引数の伝達 | ACCEPTED |
 | FW-610-3d | Geminiの作成・再作成時の設定保持 | ACCEPTED |
 | FW-610-3e | Grok引数の伝達 | ACCEPTED |
-| FW-610-3f | 既定ルート両方の対応可否と伝達 | NOT_AUTHORIZED |
+| FW-610-3f | 既定ルート両方の対応可否と伝達 | ACCEPTED |
 | FW-610-3g | 3社のカタログと既定モデル解決を更新。3c〜3fと同時に整合確認 | NOT_AUTHORIZED |
 | FW-610-3h | モデル別の推論・温度・上限を送信直前まで検証 | NOT_AUTHORIZED |
 | FW-610-4a | 要求・試行単位の内部結果を分離 | NOT_AUTHORIZED |
@@ -248,3 +248,32 @@ Grok 4.3の直接指定ではカタログの登録順にかかわらず `reasoni
 - `test_default_route_without_limit`
 
 Phase 3 IN_PROGRESS。次は FW-610-3f READY / NOT_AUTHORIZED。
+
+### FW-610-3f 受入記録
+
+2026-12-16 ｜ FW-610-3f ACCEPTED / CLOSED ｜ 基点 `e74c125e132224b17d03e208a3577c65c436e56d`
+
+| レビュー済みファイル | Git blob SHA-256（LF） |
+|---|---|
+| `tests/test_default_route_generation_settings.py` | `b88b58d633e46c71cb988bacb3a179dd615311754aa464011dab66fba234b9c7` |
+
+既定のGemini → Grok経路をオフラインで統合検証した。テスト用カタログで一時的に `gemini-3.1-flash-lite-preview` と `grok-4.3` を組み合わせ、公開Facadeから実際のfactory、両Engine、FallbackLLMを通して両社のFake SDKで送信引数を確認した。本番コード変更0件、既存テスト変更0件。
+
+共通対応範囲は1〜65,536。省略・Noneでは1,000を維持し、明示値1、1,000、8,192、65,535、65,536を両候補に同じ値で伝達した。65,537以上と、片方または両方が明示上限に非対応の場合は送信前に拒否した。不正設定時は両エンジンと両SDKクライアントの生成が各0回だった。
+
+primary成功時のfallback送信は0回。本文生成前にprimaryが失敗すると同じ上限をfallbackに渡し、両候補の失敗時に追加再送はなかった。直接指定時の暗黙の切替もなかった。公開 `reset()` 後と11ターン目の気分要約によるチャット再作成後の設定保持、3セッションの交互・並行利用時の設定分離を確認した。
+
+現行本番カタログの `grok_fast` は旧モデルのため、既定経路では省略・Noneの既存動作を維持し、明示上限を引き続き拒否する。本番カタログの更新は3gで実施予定。
+
+- Codexのオフライン検証 ｜ 新規統合11/11 PASS、既存回帰887/887 PASS、全回帰898/898 PASS。レビュー済みテストのSHA-256一致。実API送信0件。
+- ChatGPT Webの正式レビュー結果（提供記録） ｜ 独立統合試験11/11 PASS。独立環境ではルートパッケージの公開関数にFacade実体を直接割り当てて検証した。
+- 実SDKのシリアライズ、実サービスでの上限受理、本番カタログ更新後の両経路への設定反映、Grokのカタログ役割別推論設定、rawモード固有のfallback条件、終了理由、usageの検証は未実施。
+
+#### FW-610-3g への申し送り
+
+既定モデルとカタログの更新時に、3a〜3eからの申し送りに加えて以下のテストの期待値を再確認する。旧モデルを明示指定した場合の互換性検証は維持する。
+
+- `test_production_defaults`
+- `test_production_rejects_explicit_limits`
+
+Phase 3 IN_PROGRESS。次は FW-610-3g READY / NOT_AUTHORIZED。
