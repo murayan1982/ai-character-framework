@@ -1,0 +1,102 @@
+# AI Character Framework v6.1.0 ｜ タスクと受入試験
+
+2026-12-16 · Phase 2 受入版 · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+
+全42件。受入14件（Phase 0〜2）。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+
+| ID | 成果・確認内容 | 状態 |
+|---|---|---|
+| FW-610-0a | 基点とタグを照合し比較範囲を記録 | ACCEPTED |
+| FW-610-0b | facadeから各エンジンまでの固定値と本文処理を追跡 | ACCEPTED |
+| FW-610-0c | DRCの実経路と3アプリの版固定・利用APIを一覧化 | ACCEPTED |
+| FW-610-0d | openai 2.31.0、google-genai 1.70.0と各社公式仕様で引数・上限・推論分・終了理由・usage・再試行・タイムアウトを照合 | ACCEPTED |
+| FW-610-0e | WindowsのHEAD・origin/main・タグ・差分・既存テスト基点を記録 | ACCEPTED |
+| FW-610-1a | 必須要件と試験対応の合意 | ACCEPTED |
+| FW-610-1b | 対象外とアプリ責務の合意 | ACCEPTED |
+| FW-610-2a | factoryの引数・検証順・例外を確定 | ACCEPTED |
+| FW-610-2b | 要求単位の内部ストリーム、履歴、fallback、終端順を確定 | ACCEPTED |
+| FW-610-2c | 終了理由・usage・失敗時本文の対応を確定 | ACCEPTED |
+| FW-610-2d | 既存API、型、イベント、各アプリの差分を評価 | ACCEPTED |
+| FW-610-2e | Fake入力と期待結果、回帰コマンドを確定 | ACCEPTED |
+| FW-610-2g | モデル別引数、明示値優先、料金差、アプリ移行契約を2f前に整理 | ACCEPTED |
+| FW-610-2f | D1〜D7を独立レビューし採否と残課題を記録 | ACCEPTED |
+| FW-610-3a | セッション設定と送信前検証 | NOT_AUTHORIZED |
+| FW-610-3b | facade・factoryの伝達と既定値維持 | NOT_AUTHORIZED |
+| FW-610-3c | OpenAI引数の伝達 | NOT_AUTHORIZED |
+| FW-610-3d | Geminiの作成・再作成時の設定保持 | NOT_AUTHORIZED |
+| FW-610-3e | Grok引数の伝達 | NOT_AUTHORIZED |
+| FW-610-3f | 既定ルート両方の対応可否と伝達 | NOT_AUTHORIZED |
+| FW-610-3g | 3社のカタログと既定モデル解決を更新。3c〜3fと同時に整合確認 | NOT_AUTHORIZED |
+| FW-610-3h | モデル別の推論・温度・上限を送信直前まで検証 | NOT_AUTHORIZED |
+| FW-610-4a | 要求・試行単位の内部結果を分離 | NOT_AUTHORIZED |
+| FW-610-4b | 終了理由の正規化 | NOT_AUTHORIZED |
+| FW-610-4c | usageの個別欠損処理 | NOT_AUTHORIZED |
+| FW-610-4d | TextChatResultと成功判定の統合 | NOT_AUTHORIZED |
+| FW-610-5a | rawの本文保持と3メソッドの整合 | NOT_AUTHORIZED |
+| FW-610-5b | Geminiの追加要約抑止 | NOT_AUTHORIZED |
+| FW-610-6a | 部分受信時の切替禁止と履歴隔離 | NOT_AUTHORIZED |
+| FW-610-6b | interrupt・reset・closeの競合処理 | NOT_AUTHORIZED |
+| FW-610-6c | 公開イベントと安全な例外分類 | NOT_AUTHORIZED |
+| FW-610-7a | 通信禁止のFake総合試験 | NOT_AUTHORIZED |
+| FW-610-7b | v6.0.0既存回帰と基点比較 | NOT_AUTHORIZED |
+| FW-610-7c | 公開API一覧・遅延import検証 | NOT_AUTHORIZED |
+| FW-610-7d | アプリ呼び出しの互換性検証 | NOT_AUTHORIZED |
+| FW-610-7e | 別途承認されたモデルだけ実測 | NOT_AUTHORIZED |
+| FW-610-8a | README・API一覧・契約文書の同期 | NOT_AUTHORIZED |
+| FW-610-8b | 既存会話と長文生成の移行例 | NOT_AUTHORIZED |
+| FW-610-8c | 配布候補の版・内容・ハッシュ照合 | NOT_AUTHORIZED |
+| FW-610-8d | 両アプリの移行案内と料金・動作差を記録。アプリ改修は別承認 | NOT_AUTHORIZED |
+| FW-610-9a | 差分と試験証跡の独立最終レビュー | NOT_AUTHORIZED |
+| FW-610-9b | 個別承認後の公開とタグ・配布物照合 | NOT_AUTHORIZED |
+
+## 受入試験案
+
+全25群とも NOT_RUN。詳細設計2fの追加条件を各試験群に含める。通信禁止のFakeを使用し、3社共通項目は各社形式で実施。raw の期待値は承認済みの詳細設計2fに従う。
+
+| ID | 条件と期待結果 |
+|---|---|
+| T610-01 | 既存位置引数で生成し上限1,000と従来の感情処理を確認 |
+| T610-02 | 明示Noneでも省略時と同じ引数・経路 |
+| T610-03 | 0、負数、bool、文字列、浮動小数、既知超過、不正モードは送信0回 |
+| T610-04 | 対応を模した3社で8,192が正しい引数に一度だけ設定される |
+| T610-05 | 両経路に同値。共通上限65,536と65,537を確認。片方が非対応なら送信前に失敗 |
+| T610-06 | 会話1,000と生成8,192を交互・並行に実行し干渉なし |
+| T610-07 | stopと非空本文だけraw成功。空白のみはempty_response |
+| T610-08 | lengthなら閉じたJSONでも失敗。成功本文・完了イベントなし |
+| T610-09 | 拒否、フィルター、中断、未知、終端欠損を別々に注入し要件表と照合 |
+| T610-10 | usage全欠損、部分欠損、0を区別し合計を推算しない |
+| T610-11 | 本文なしの終端と後続usageのみのチャンクで理由と使用量を保持 |
+| T610-12 | [1]を各文字境界で分割しrawの返却内容が一致 |
+| T610-13 | [smile]を含む文字列をrawで保持しcharacterでは従来処理 |
+| T610-14 | 前後空白、改行、日本語を含む非空本文が完全一致 |
+| T610-15 | rawの受信前障害では許可条件下で切替。部分受信後はfallback呼出0回 |
+| T610-16 | Geminiの11ターン目にrawで要約要求0回、会話は従来どおり |
+| T610-17 | 例外・割り込み・close競合後に二重完了や遅延通知がない |
+| T610-18 | 成功後に失敗・resetを挟み前回の理由、usage、部分履歴が混入しない |
+| T610-19 | 偽の秘密値と本文を例外に埋め、公開診断・追加メタデータへの流出0件 |
+| T610-20 | DRCの署名選択とprovider省略時のask文字列、既存3メソッド、Fake、manifest、SDKなしimport、イベント順、Voice・Motion・Realtime回帰を比較 |
+| T610-21 | 既定4キー、providerのみ、chat、codeを比較。Grokの同名2役がnoneとlowに分かれ、明示値を上書きしない |
+| T610-22 | 固定SDK 2.31.0 と偽のHTTP transportでLunaの送信JSONを捕捉。max_completion_tokensが1,000または8,192でmax_tokensとtemperatureは不在。none指定と非none時の禁止引数除外を確認 |
+| T610-23 | Geminiはmax_output_tokens、Grokはmax_completion_tokensのみ。Grokのnoneとlowを識別し、他社専用設定の混入なし。非対応値は送信0件。SDK受理とサーバー受理を区別 |
+| T610-24 | DesktopMinaで未指定・空白・明示・旧版固定を模擬。新版ではOpenAI既定がLuna。デモでは生成呼び出し0件 |
+| T610-25 | VoiceMysteryで未指定・空白・明示・他社のモデル欠落を模擬。会話は1,000、生成のみ試験値8,192。両アプリの旧名設定・料金差・配布手順を照合 |
+
+## 証跡の残し方
+
+タスクごとに基点SHA、対象ファイル、試験ID、実行コマンド、合否と未実施件数、残課題、レビュー判断、承認範囲を記録する。実行不能は NOT_RUN とし、合格数に含めない。認証情報、生応答、実プロンプトは証跡に含めない。
+
+
+## 受入台帳 ｜ 2026-12-16
+
+- 0a・0b・0e は前回の独立レビュー判断を同期。main 4b1856cbc614226cbfef046f892282f5b5e57871、v6.0.0タグのコミット 61e15f62d1ecc5faee016abae82200f8de56c5dd。Windows報告では追跡差分・ステージ差分0、未追跡は第2稿3件のみ。第2稿のSHA-256は全件一致。第3稿の配置確認は別。
+- 0c・0d はロードマップの静的調査と要件書の公式仕様照合を受入。Grokの絶対最大値は未確定。対応範囲の採否は2a・2g、固定SDKの送信形式は3h、実配備の動作確認は別枠。実サービスの対応を認定していない。
+- Windows Python 3.12.0。D-01 既定openai 2.49.0、D-02 venv openai 2.32.0、D-03 venv google-genai 1.72.0。固定値は2.31.0と1.70.0。双方pip check成功。依存未変更。
+- v6.0.0の828件合格は過去の記録。今回の実行・収集は0。将来の比較対象は scripts/run_v600_unit_tests.py と現行互換の検証。実接続operatorと過去の証跡用smokeの一括実行は含めない。
+- 1a・1b は第3稿の配置報告後、利用者の承認により受入。機能16件、非機能9件と対象外範囲を確定。Windowsでの第3稿のハッシュは未照合。
+- 2a〜2e・2gは[詳細設計](v610_api_design.md)に集約。2fは第4稿を要修正と判定。第5稿の詳細設計末尾にD1〜D7と試験の追加条件を記録。第5稿の修正案を利用者が承認。2a〜2gの7件を設計として受入。実装、環境変更、実API送信、Git操作、公開は未承認。
+
+## Phase 2 完了記録
+
+2026-12-16 ｜ FW-610-2a〜2g ACCEPTED / CLOSED ｜ 14/42件。Phase 3〜9は28件未承認。次は FW-610-3a READY / NOT_AUTHORIZED。
+
+D1〜D7の最終判断は詳細設計の2fを参照。受入は設計記録に限定する。Windows側の第5稿・受入版のハッシュ、Gitへの反映、動作検証は未確認。本版では実装、依存変更、実API送信、コミット、push、公開を行っていない。
