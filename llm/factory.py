@@ -48,6 +48,8 @@ class GenerationCapabilities(NamedTuple):
 def _generation_capabilities(provider: str, model: str) -> GenerationCapabilities:
     if provider == "openai" and model == OPENAI_LUNA_MODEL:
         return GenerationCapabilities(supported_max=128000, raw=False)
+    if provider == "google" and model == "gemini-3.1-flash-lite-preview":
+        return GenerationCapabilities(supported_max=65536, raw=False)
     return GenerationCapabilities()
 
 

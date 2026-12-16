@@ -110,11 +110,16 @@ class GenerationIntegrationTests(unittest.TestCase):
 
     def test_production_rejects_extensions_before_loading(self):
         for provider in (None, "openai", "gemini", "grok"):
-            for kwargs in ({"max_output_tokens": 1000}, {"max_output_tokens": 8192},
-                           {"response_mode": "raw"}):
+            cases = [{"response_mode": "raw"}]
+            if provider == "gemini":
+                cases.extend([{"max_output_tokens": 65537},
+                              {"model": "unknown", "max_output_tokens": 1000}])
+            else:
+                cases.extend([{"max_output_tokens": 1000}, {"max_output_tokens": 8192}])
+            for kwargs in cases:
                 with self.assertRaises(facade.FacadeProviderError) as caught:
                     create(provider=provider, **kwargs)
-                for value in ("1000", "8192", "raw", "private-prompt"):
+                for value in ("1000", "8192", "65537", "unknown", "raw", "private-prompt"):
                     self.assertNotIn(value, str(caught.exception))
         self.load.assert_not_called()
 

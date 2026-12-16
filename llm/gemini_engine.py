@@ -1,14 +1,32 @@
-from google import genai
 import re
-from typing import Generator, Tuple, List
-from llm.base import BaseLLM
+from typing import TYPE_CHECKING, Generator, Tuple, List
+
 from config.calibration import MAX_TOKENS_NORMAL, LLM_TEMPERATURE
-from config.secrets import GOOGLE_API_KEY
+from llm.base import BaseLLM
+from llm.factory import validate_generation_settings
+
+if TYPE_CHECKING:
+    from framework.text_generation_settings import TextGenerationSettings
+
 
 class GeminiEngine(BaseLLM):
-    def __init__(self, system_instruction: str, model: str):
+    def __init__(
+        self,
+        system_instruction: str,
+        model: str,
+        *,
+        settings: "TextGenerationSettings | None" = None,
+    ):
+        if settings is not None:
+            validate_generation_settings("google", model, settings=settings)
+        self._settings = settings
+
+        from config.secrets import GOOGLE_API_KEY
+
         if not GOOGLE_API_KEY:
             raise EnvironmentError("GOOGLE_API_KEY is not defined.")
+
+        from google import genai
 
         self.client = genai.Client(api_key=GOOGLE_API_KEY)
         self.model_id = model
@@ -37,7 +55,11 @@ class GeminiEngine(BaseLLM):
             config={
                 "system_instruction": self.base_instruction,
                 "temperature": LLM_TEMPERATURE,
-                "max_output_tokens": MAX_TOKENS_NORMAL,
+                "max_output_tokens": (
+                    self._settings.max_output_tokens
+                    if self._settings is not None
+                    else MAX_TOKENS_NORMAL
+                ),
             },
         )
 

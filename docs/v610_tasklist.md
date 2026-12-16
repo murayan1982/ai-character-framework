@@ -2,7 +2,7 @@
 
 2026-12-16 · Phase 3 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入17件（Phase 0〜2とFW-610-3a〜3c）、未承認25件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入18件（Phase 0〜2とFW-610-3a〜3d）、未承認24件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -23,7 +23,7 @@
 | FW-610-3a | セッション設定と送信前検証 | ACCEPTED |
 | FW-610-3b | facade・factoryの伝達と既定値維持 | ACCEPTED |
 | FW-610-3c | OpenAI引数の伝達 | ACCEPTED |
-| FW-610-3d | Geminiの作成・再作成時の設定保持 | NOT_AUTHORIZED |
+| FW-610-3d | Geminiの作成・再作成時の設定保持 | ACCEPTED |
 | FW-610-3e | Grok引数の伝達 | NOT_AUTHORIZED |
 | FW-610-3f | 既定ルート両方の対応可否と伝達 | NOT_AUTHORIZED |
 | FW-610-3g | 3社のカタログと既定モデル解決を更新。3c〜3fと同時に整合確認 | NOT_AUTHORIZED |
@@ -187,3 +187,33 @@ provider が `openai`、model が `gpt-6-luna` に完全一致する場合に出
 - `test_rejection_before_engine_load`
 
 Phase 3 IN_PROGRESS。次は FW-610-3d READY / NOT_AUTHORIZED。
+
+### FW-610-3d 受入記録
+
+2026-12-16 ｜ FW-610-3d ACCEPTED / CLOSED ｜ 基点 `1e2a164ec928c936638dfaf30a0397117aa38b0f`
+
+| レビュー済みファイル | Git blob SHA-256（LF） |
+|---|---|
+| `llm/gemini_engine.py` | `c355ac1ec6b6d03a67fcfe85e0b68fe698b6d710352c0f0a8959bca1b6a33e4a` |
+| `llm/factory.py` | `e7d2e8f82087b2f0b8056c11ca112a8ae3cf2836ee75251f092a670a0d4b3e50` |
+| `tests/test_text_generation_settings_integration.py` | `9b4d36dda5a4e2576907c6b6ca23ba9d32a9d170fb89d0e2a7d1179a372d551d` |
+| `tests/test_gemini_generation_settings.py` | `a0021eae96053a4a646abe29c844048004810402d1bcd30730eca0f532c01852` |
+
+provider が `google`、model が `gemini-3.1-flash-lite-preview` に完全一致する場合に、セッション別の出力上限を `max_output_tokens` に渡す。省略時は1,000トークンを維持し、明示値1、1,000、8,192、65,536に対応した。65,537以上と未知モデルへの明示上限は送信前に拒否する。
+
+初回チャット作成時に設定を反映し、`reset_session` 後と11ターン目の気分要約後も設定を保持する。セッション間の設定分離を確認した。既存の `temperature`、`system_instruction`、感情処理、ストリーミング、SDKと秘密情報の遅延import、ルート公開API127件、OpenAI Lunaの既存能力と既定モデルを維持した。
+
+既定のGemini → Grok経路では、Grokが明示上限に未対応のため、明示上限の指定を両エンジンの生成前に拒否する。
+
+- Codexのオフライン検証 ｜ 新規11/11 PASS、既存回帰863/863 PASS、全回帰874/874 PASS。レビュー済み4ファイルのSHA-256一致。実API送信0件。
+- ChatGPT Webの正式レビュー結果（提供記録） ｜ 独立抽出・追加試験8/8 PASS。気分要約失敗時の設定保持を含む。
+- 実Gemini SDKのシリアライズ、実サービスでの上限受理、Grokへの明示上限伝達、既定fallback両候補への設定反映、rawモード、終了理由、usageの検証は未実施。
+
+#### FW-610-3e への申し送り
+
+Grok対応時に既定経路の両候補への明示上限伝達を検証し、以下のテストの期待値を再確認する。
+
+- `test_production_rejects_extensions_before_loading`
+- `test_default_route_checks_grok_before_loading_gemini`
+
+Phase 3 IN_PROGRESS。次は FW-610-3e READY / NOT_AUTHORIZED。
