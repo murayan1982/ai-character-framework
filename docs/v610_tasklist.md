@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-16 · Phase 3 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-16 · Phase 3 COMPLETED / ACCEPTED / CLOSED · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入21件（Phase 0〜2とFW-610-3a〜3g）、未承認21件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入22件（Phase 0〜3）、未承認20件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -27,7 +27,7 @@
 | FW-610-3e | Grok引数の伝達 | ACCEPTED |
 | FW-610-3f | 既定ルート両方の対応可否と伝達 | ACCEPTED |
 | FW-610-3g | 3社のカタログと既定モデル解決を更新。3c〜3fと同時に整合確認 | ACCEPTED |
-| FW-610-3h | モデル別の推論・温度・上限を送信直前まで検証 | NOT_AUTHORIZED |
+| FW-610-3h | モデル別の推論・温度・上限を送信直前まで検証 | ACCEPTED |
 | FW-610-4a | 要求・試行単位の内部結果を分離 | NOT_AUTHORIZED |
 | FW-610-4b | 終了理由の正規化 | NOT_AUTHORIZED |
 | FW-610-4c | usageの個別欠損処理 | NOT_AUTHORIZED |
@@ -321,3 +321,50 @@ providerのみの指定では登録順に依存せず既定キーを明示的に
 - 未検証 ｜ 固定SDKによるHTTP送信JSONのシリアライズ、実サービスでのモデル名と上限値の受理、Grok推論設定とtemperatureの実サービス互換性、SDK内部の通信再試行、実サービスの絶対最大出力値、rawモード、終了理由、usage、DesktopMinaとVoiceMysteryへの新FW適用。
 
 Phase 3 IN_PROGRESS。次は FW-610-3h READY / NOT_AUTHORIZED。固定SDKの送信引数を検証する。
+
+### FW-610-3h 受入記録
+
+2026-12-16 ｜ FW-610-3h ACCEPTED / CLOSED ｜ 基点 `91415b40a3dd4a33c236a4389c184ccc0549cd9f`
+
+| レビュー済みファイル | Git blob SHA-256（LF） |
+|---|---|
+| `tests/test_llm_sdk_serialization.py` | `bf2896546c619300b5c9fb97c339fae50ca89545e5c72c2ad8f3e6a7d04a5cbf` |
+
+現行FWの対応範囲で正式受入とした。OpenAI SDK 2.31.0とGoogle GenAI SDK 1.70.0を使用し、GrokはOpenAI互換経路を通した。実SDKがシリアライズした送信JSONをFake HTTP transportで捕捉し、Fake HTTP応答からFWで本文を取得した。実プロバイダー通信なし。
+
+- OpenAI ｜ `gpt-6-luna` の既定解決・直接指定で `max_completion_tokens` に省略時1,000、明示8,192と128,000を伝達した。`reasoning_effort=none` を送り、`temperature` と `max_tokens` はキー自体を除外した。128,001はHTTP送信前に拒否し、旧モデル直接指定の互換性も維持した。
+- Gemini ｜ 既定の `gemini-3.1-flash-lite` で `max_output_tokens` を `generationConfig.maxOutputTokens` に変換し、省略時1,000、明示8,192と65,536を伝達した。65,537はHTTP送信前に拒否した。reset後も8,192を保持し、旧Preview直接指定の互換性と他社専用引数の非混入を確認した。
+- Grok ｜ `grok-4.3` の `max_completion_tokens` に省略時1,000、明示8,192と128,000を伝達した。`grok_fast` は `reasoning_effort=none`、`grok_reasoning` は `reasoning_effort=low`、モデル直接指定ではキーを除外した。128,000はFW側の暫定対応上限。128,001はHTTP送信前に拒否し、旧Grokの送信形式を維持した。
+- 既定fallback ｜ 上限8,192でGemini成功時のGrok送信は0回。GeminiがHTTP 503を返すとFWが同じ8,192をGrokへ渡し、両候補のHTTP要求は各1回だった。65,537では両候補とも0回。SDK内部再試行とFWのfallbackを区別するため、テスト専用にOpenAI互換経路は `max_retries=0`、Geminiは `attempts=1` とした。
+- 隔離と通信防止 ｜ テストごとに独立したPython子プロセスへ環境変数を限定して引き継ぎ、Fake認証情報とFake HTTP transportを使用した。socket接続、名前解決、Google認証情報の自動取得を遮断し、SDKクライアントの終了とpatch・通信防止ガードの復元を確認した。
+
+#### 検証結果と受入範囲
+
+- Windows側の実行結果 ｜ 固定SDKの送信JSON生成を確認した。新規8/8 PASS、逆順8/8 PASS、既存回帰913/913 PASS、全回帰921/921 PASS。公開Facade smoke PASS、live LLM checkのみ意図どおりSKIP。レビュー済み実ファイルのSHA-256一致。本番コード変更0件、既存テスト変更0件、実API送信0件。
+- ChatGPT Webの正式レビュー結果（提供記録） ｜ 独立環境では対象固定SDKが未導入のため、HTTP捕捉処理とJSON検証ロジックを対象に追加試験を実施し、9/9 PASS。
+- 未検証 ｜ T610-22のLuna非none推論設定は現行FWがnone固定で本番経路が存在しないため、受入範囲外とした。実サービスによるモデル・上限値の受理、Grokの推論設定とtemperatureの実サービス互換性、本番SDK既定の通信再試行回数、実認証・実通信・実サービス応答は未確認。
+
+### Phase 3 完了記録
+
+2026-12-16 ｜ Phase 3 COMPLETED / ACCEPTED / CLOSED
+
+正式受入8/8件。回帰テストは開始前828件から完了時921件へ93件増加した。全体進捗は全42件中ACCEPTED 22件、NOT_AUTHORIZED 20件（52.4%）。
+
+- FW-610-3a ｜ セッション設定と送信前検証
+- FW-610-3b ｜ Facade・factoryの設定伝達と既定値維持
+- FW-610-3c ｜ OpenAI出力上限対応
+- FW-610-3d ｜ Geminiの作成・再作成時の設定保持
+- FW-610-3e ｜ Grok引数の伝達
+- FW-610-3f ｜ 既定ルート両方の対応可否と伝達
+- FW-610-3g ｜ 3社のカタログと既定モデル解決の更新
+- FW-610-3h ｜ 固定SDKによる送信直前の引数検証
+
+3社でセッション別の出力上限指定に対応し、既定1,000トークンと既定fallback両経路の上限を保持した。既定モデルを移行し、Grokの役割別推論設定を含めてモデル別に送信引数を選択する。不正設定は送信前に拒否し、固定SDKで送信JSONを検証した。既存公開API127件と後方互換性を維持した。
+
+Phase 3の受入は、実プロバイダーへの接続確認やv6.1.0全体のリリース承認を意味しない。
+
+#### Phase 4 への申し送り
+
+Phase 4 READY / NOT_AUTHORIZED。次は FW-610-4a READY / NOT_AUTHORIZED（要求・試行単位の内部結果を分離）。
+
+Phase 4以降に、要求と個別試行の結果分離、終了理由の取得・正規化、出力上限到達・拒否・中断・理由不明の識別、usage取得、rawモードと固有のfallback条件、部分応答の取り扱い、利用アプリへの新FW適用、実プロバイダー検証、リリース準備を引き継ぐ。
