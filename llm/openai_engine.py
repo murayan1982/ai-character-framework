@@ -1,15 +1,32 @@
-from openai import OpenAI
 import re
-from typing import Generator, Tuple, List
+from typing import TYPE_CHECKING, Generator, Tuple, List
+
+from config.calibration import LLM_TEMPERATURE, MAX_TOKENS_NORMAL
 from llm.base import BaseLLM
-from config.calibration import MAX_TOKENS_NORMAL, LLM_TEMPERATURE
-from config.secrets import OPENAI_API_KEY
+from llm.factory import OPENAI_LUNA_MODEL, validate_generation_settings
+
+if TYPE_CHECKING:
+    from framework.text_generation_settings import TextGenerationSettings
 
 
 class OpenAIEngine(BaseLLM):
-    def __init__(self, system_instruction: str, model: str):
+    def __init__(
+        self,
+        system_instruction: str,
+        model: str,
+        *,
+        settings: "TextGenerationSettings | None" = None,
+    ):
+        if settings is not None:
+            validate_generation_settings("openai", model, settings=settings)
+        self._settings = settings
+
+        from config.secrets import OPENAI_API_KEY
+
         if not OPENAI_API_KEY:
             raise EnvironmentError("OPENAI_API_KEY is not defined.")
+
+        from openai import OpenAI
 
         self.client = OpenAI(api_key=OPENAI_API_KEY)
         self.model_id = model
@@ -35,12 +52,21 @@ class OpenAIEngine(BaseLLM):
         self.history.append({"role": "user", "content": text})
 
         try:
+            if self.model_id == OPENAI_LUNA_MODEL:
+                options = {
+                    "reasoning_effort": "none",
+                    "max_completion_tokens": (
+                        self._settings.max_output_tokens if self._settings is not None
+                        else MAX_TOKENS_NORMAL
+                    ),
+                }
+            else:
+                options = {"temperature": LLM_TEMPERATURE, "max_tokens": MAX_TOKENS_NORMAL}
             stream = self.client.chat.completions.create(
                 model=self.model_id,
                 messages=self.history,
-                temperature=LLM_TEMPERATURE,
-                max_tokens=MAX_TOKENS_NORMAL,
                 stream=True,
+                **options,
             )
 
             tag_pattern = re.compile(r"\[([a-zA-Z0-9_]+)\]")
@@ -76,4 +102,6 @@ class OpenAIEngine(BaseLLM):
             self.history.append({"role": "assistant", "content": full_response})
 
         except Exception as e:
+            if self.model_id == OPENAI_LUNA_MODEL:
+                raise RuntimeError("openai failed: text generation failed") from None
             raise RuntimeError(f"{self.provider_name} failed: {e}") from e

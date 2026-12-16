@@ -2,7 +2,7 @@
 
 2026-12-16 · Phase 3 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入16件（Phase 0〜2とFW-610-3a・3b）、未承認26件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入17件（Phase 0〜2とFW-610-3a〜3c）、未承認25件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -22,7 +22,7 @@
 | FW-610-2f | D1〜D7を独立レビューし採否と残課題を記録 | ACCEPTED |
 | FW-610-3a | セッション設定と送信前検証 | ACCEPTED |
 | FW-610-3b | facade・factoryの伝達と既定値維持 | ACCEPTED |
-| FW-610-3c | OpenAI引数の伝達 | NOT_AUTHORIZED |
+| FW-610-3c | OpenAI引数の伝達 | ACCEPTED |
 | FW-610-3d | Geminiの作成・再作成時の設定保持 | NOT_AUTHORIZED |
 | FW-610-3e | Grok引数の伝達 | NOT_AUTHORIZED |
 | FW-610-3f | 既定ルート両方の対応可否と伝達 | NOT_AUTHORIZED |
@@ -159,3 +159,31 @@ D1〜D7の最終判断は詳細設計の2fを参照。受入は設計記録に�
 | T610-20 | 公開署名、旧呼び出し、Fake、manifest、SDK未ロード、既存回帰 | DRCなど個別アプリとの統合 |
 
 raw本文処理、終了理由、usageの取得は未実施。Phase 3 IN_PROGRESS。次は FW-610-3c READY / NOT_AUTHORIZED。
+
+### FW-610-3c 受入記録
+
+2026-12-16 ｜ FW-610-3c ACCEPTED / CLOSED ｜ 基点 `04e075be407a45c751cd4c752fc663e89d197209`
+
+| レビュー済みファイル | Git blob SHA-256（LF） |
+|---|---|
+| `llm/openai_engine.py` | `639fd301a3335c14d4e067c7e55ba87a0222b9095bd26649f6bbbe677665628b` |
+| `llm/factory.py` | `fb4b4c8d58bf3a4aed9808514514f55efe88cad48308416ec8e1769cd1e56b85` |
+| `tests/test_openai_generation_settings.py` | `942eed1b007103dce80ec5d8610586fde5df6ffb8f9d2f15ed679975bf322873` |
+
+provider が `openai`、model が `gpt-6-luna` に完全一致する場合に出力上限を有効化した。Lunaでは省略・None時の1,000トークンと明示値1、1,000、8,192、128,000を `max_completion_tokens` に渡し、128,001以上は送信前に拒否する。`reasoning_effort="none"` を指定し、`temperature` と `max_tokens` は送信しない。
+
+既存OpenAIモデルの送信形式と既定モデルを維持した。交互・並行送信でセッション設定の分離を確認し、リセット後も設定を保持する。SDKの遅延importとルート公開API127件を維持した。
+
+- Codexのオフライン検証 ｜ 新規10/10 PASS、既存回帰853/853 PASS、全回帰863/863 PASS。レビュー済み3ファイルのSHA-256一致。実API送信0件。
+- ChatGPT Webの正式レビュー結果（提供記録） ｜ 独立抽出テスト6/6 PASS。
+- 送信引数の確認はFake SDKまで。実プロバイダー通信、実SDKとの送信互換性、Gemini、Claude、rawモード、既定モデル切替の検証は未実施。
+
+#### FW-610-3g への申し送り
+
+既定モデル変更時に以下のテストの期待値を再確認・更新する。
+
+- `test_production_rejects_extensions_before_loading`
+- `test_capabilities_are_exact_and_provider_specific`
+- `test_rejection_before_engine_load`
+
+Phase 3 IN_PROGRESS。次は FW-610-3d READY / NOT_AUTHORIZED。

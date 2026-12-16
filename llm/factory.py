@@ -4,6 +4,8 @@ if TYPE_CHECKING:
     from framework.text_generation_settings import TextGenerationSettings
 
 
+OPENAI_LUNA_MODEL = "gpt-6-luna"
+
 LLM_PROVIDER_MODULES = {
     "google": ("llm.gemini_engine", "GeminiEngine"),
     "xai": ("llm.grok_engine", "GrokEngine"),
@@ -44,7 +46,8 @@ class GenerationCapabilities(NamedTuple):
 
 
 def _generation_capabilities(provider: str, model: str) -> GenerationCapabilities:
-    # No production adapter supports the extended contract yet.
+    if provider == "openai" and model == OPENAI_LUNA_MODEL:
+        return GenerationCapabilities(supported_max=128000, raw=False)
     return GenerationCapabilities()
 
 
@@ -55,13 +58,16 @@ def requires_generation_support(settings: "TextGenerationSettings") -> bool:
 def validate_generation_settings(
     provider: str, model: str, *, settings: "TextGenerationSettings"
 ) -> None:
-    if not requires_generation_support(settings):
-        return
-
     from framework.text_generation_settings import (
+        TextGenerationSettings,
         UnsupportedGenerationLimit,
         validate_output_limit,
     )
+
+    if type(settings) is not TextGenerationSettings:
+        raise TypeError("Expected TextGenerationSettings")
+    if not requires_generation_support(settings):
+        return
 
     capabilities = _generation_capabilities(provider, model)
     if settings.max_output_tokens_explicit:
@@ -79,8 +85,9 @@ def create_llm(
     *,
     settings: "TextGenerationSettings | None" = None,
 ):
-    if settings is not None and requires_generation_support(settings):
+    if settings is not None:
         validate_generation_settings(provider, model, settings=settings)
+    if settings is not None and requires_generation_support(settings):
         engine_cls = _load_engine_class(provider)
         return engine_cls(system_instruction=system_instruction, model=model, settings=settings)
     engine_cls = _load_engine_class(provider)
