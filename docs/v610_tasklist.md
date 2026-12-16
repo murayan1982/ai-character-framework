@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-16 · Phase 2 受入版 · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-16 · Phase 3 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。受入14件（Phase 0〜2）。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入15件（Phase 0〜2とFW-610-3a）、未承認27件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -20,7 +20,7 @@
 | FW-610-2e | Fake入力と期待結果、回帰コマンドを確定 | ACCEPTED |
 | FW-610-2g | モデル別引数、明示値優先、料金差、アプリ移行契約を2f前に整理 | ACCEPTED |
 | FW-610-2f | D1〜D7を独立レビューし採否と残課題を記録 | ACCEPTED |
-| FW-610-3a | セッション設定と送信前検証 | NOT_AUTHORIZED |
+| FW-610-3a | セッション設定と送信前検証 | ACCEPTED |
 | FW-610-3b | facade・factoryの伝達と既定値維持 | NOT_AUTHORIZED |
 | FW-610-3c | OpenAI引数の伝達 | NOT_AUTHORIZED |
 | FW-610-3d | Geminiの作成・再作成時の設定保持 | NOT_AUTHORIZED |
@@ -100,3 +100,29 @@
 2026-12-16 ｜ FW-610-2a〜2g ACCEPTED / CLOSED ｜ 14/42件。Phase 3〜9は28件未承認。次は FW-610-3a READY / NOT_AUTHORIZED。
 
 D1〜D7の最終判断は詳細設計の2fを参照。受入は設計記録に限定する。Windows側の第5稿・受入版のハッシュ、Gitへの反映、動作検証は未確認。本版では実装、依存変更、実API送信、コミット、push、公開を行っていない。
+
+## Phase 3 受入記録
+
+2026-12-16 ｜ FW-610-3a ACCEPTED / CLOSED ｜ 基点 `8ef8ef478a70636f41c2084444d98ff17a68b8c6`
+
+| レビュー済みファイル | SHA-256 |
+|---|---|
+| `framework/text_generation_settings.py` | `aa44dde21b03a51c9de43a1f279bd10e1ced2b2a32f03976f1077beee98439c6` |
+| `tests/test_text_generation_settings.py` | `5663447bac911b7bcf7a10a03de1e7a9ee4152a9ba7d2a7569122abca5773ee7` |
+
+不変の内部設定モデル `TextGenerationSettings` で出力上限の明示指定を追跡する。入力値検証と解決済み上限の検証を分け、内部例外もそれぞれ `InvalidGenerationSettings` と `UnsupportedGenerationLimit` に分離した。
+
+新規単体11/11 PASS、既存回帰828/828 PASS、全回帰839/839 PASS。独立レビューの単体試験は10/10 PASS。ルート公開APIは127件を維持し、新規モジュールのimport時にSDKがロードされないことを確認した。実API送信は0件。
+
+### T610-01〜06 の単体検証範囲
+
+| 試験 | 内部設定で確認した内容 | 未実施の統合検証 |
+|---|---|---|
+| T610-01 | 省略時は1,000、character | 既存位置引数と感情処理 |
+| T610-02 | Noneと省略は同じ設定。明示1,000とは区別 | 送信引数と経路の一致 |
+| T610-03 | 不正な上限・モードと既知上限超過を拒否 | 送信経路での呼び出し回数 |
+| T610-04 | 明示8,192を保持 | 3社の送信引数への反映と回数 |
+| T610-05 | 65,536と128,000の各上限で一致時は許可、1超過は丸めず拒否 | 両経路への同値伝達と片方が非対応の場合の送信前拒否 |
+| T610-06 | 1,000と8,192の設定を交互・並行に生成して分離を確認 | 実セッションでの設定分離 |
+
+公開Facadeへの接続は後続タスクで行う。次は FW-610-3b READY / NOT_AUTHORIZED。
