@@ -85,9 +85,11 @@ class GeminiEngine(BaseLLM):
             buffer = ""
 
             for chunk in response:
+                if attempt is not None:
+                    attempt.gemini_chunk(chunk)
                 text_part = chunk.text
                 if attempt is not None:
-                    attempt.gemini_chunk(chunk, text_part)
+                    attempt.body_part(text_part)
                 if not text_part:
                     continue
 

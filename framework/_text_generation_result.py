@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
 from threading import RLock
 from typing import Literal
 
+from ._text_finish_reason import _FinishEvidence, _FinishReason, _scalar
 from .identity import GenerationId, SessionId, TurnId
 
 
@@ -25,6 +25,15 @@ class _GenerationAttemptResult:
     body: str
     finishes: tuple[str | int, ...]
     usages: tuple[_Usage, ...]
+    provider_finish_reason: _FinishReason
+
+    @property
+    def finish_reason(self) -> _FinishReason:
+        if self.state == "failed":
+            return "error"
+        if self.state == "cancelled":
+            return "unknown"
+        return self.provider_finish_reason
 
 
 def _read(obj, name):
@@ -56,10 +65,19 @@ class _GenerationAttempt:
         self._parts = []
         self._finishes = []
         self._usages = []
+        self._evidence = _FinishEvidence()
 
-    def _observe(self, text, finish, usage, fields):
-        if isinstance(finish, Enum):
-            finish = _read(finish, "value")
+    def body_part(self, text):
+        with self.request._lock:
+            if self.request.active is self and type(text) is str and text:
+                self._parts.append(text)
+
+    def _observe(self, candidate, usage, fields, *, gemini=False, refused=False,
+                 tool=False, block=None):
+        index = _read(candidate, "index")
+        if candidate is not None and index is None:
+            index = 0  # Unindexed first choice in legacy streams.
+        reason = _scalar(_read(candidate, "finish_reason"))
         values = []
         if usage is not None:
             for key in fields:
@@ -68,22 +86,44 @@ class _GenerationAttempt:
         with self.request._lock:
             if self.request.active is not self:
                 return
-            if type(text) is str and text:
-                self._parts.append(text)
+            finish = self._evidence.observe(
+                index, reason, gemini=gemini, refused=refused, tool=tool, block=block,
+            )
             if type(finish) in (str, int):
                 self._finishes.append(finish)
             if usage is not None:
                 self._usages.append(tuple(values))
 
-    def chat_chunk(self, chunk, choice, text):
-        self._observe(text, _read(choice, "finish_reason"), _read(chunk, "usage"),
-                      ("prompt_tokens", "completion_tokens", "total_tokens"))
+    def chat_delta(self, chunk, choice):
+        # Preserve the original getter exception while retaining choice metadata.
+        delta = None
+        try:
+            delta = choice.delta
+            return delta
+        finally:
+            self.chat_chunk(chunk, choice, delta)
 
-    def gemini_chunk(self, chunk, text):
+    def chat_chunk(self, chunk, choice, delta):
+        refusal = _read(delta, "refusal")
+        self._observe(choice, _read(chunk, "usage"),
+                      ("prompt_tokens", "completion_tokens", "total_tokens"),
+                      refused=type(refusal) is str and bool(refusal),
+                      tool=(_read(delta, "tool_calls") is not None or
+                            _read(delta, "function_call") is not None))
+
+    def gemini_chunk(self, chunk, text=None):
         candidates = _read(chunk, "candidates")
         first = candidates[0] if type(candidates) in (list, tuple) and candidates else None
-        self._observe(text, _read(first, "finish_reason"), _read(chunk, "usage_metadata"),
-                      ("prompt_token_count", "candidates_token_count", "total_token_count"))
+        parts = _read(_read(first, "content"), "parts")
+        tool = type(parts) in (list, tuple) and any(
+            _read(part, "function_call") is not None for part in parts
+        )
+        self._observe(first, _read(chunk, "usage_metadata"),
+                      ("prompt_token_count", "candidates_token_count", "total_token_count"),
+                      gemini=True, tool=tool,
+                      block=_scalar(_read(_read(chunk, "prompt_feedback"), "block_reason")))
+        if text is not None:
+            self.body_part(text)
 
     def finish(self, state: _State):
         request = self.request
@@ -95,6 +135,7 @@ class _GenerationAttempt:
                 request.session_id, request.turn_id, request.generation_id,
                 self.number, self.provider, self.model, state,
                 "".join(self._parts), tuple(self._finishes), tuple(self._usages),
+                self._evidence.resolve(),
             )
             self._parts.clear()
             self._finishes.clear()

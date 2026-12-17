@@ -81,9 +81,10 @@ class OpenAIEngine(BaseLLM):
                     # Observe usage without bypassing the legacy first-choice requirement.
                     attempt.chat_chunk(chunk, None, None)
                 choice = chunk.choices[0]
-                delta = choice.delta.content
+                payload = choice.delta if attempt is None else attempt.chat_delta(chunk, choice)
+                delta = payload.content
                 if attempt is not None:
-                    attempt.chat_chunk(chunk, choice, delta)
+                    attempt.body_part(delta)
                 if not delta:
                     continue
 
