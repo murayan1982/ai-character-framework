@@ -6,11 +6,11 @@ from threading import RLock
 from typing import Literal
 
 from ._text_finish_reason import _FinishEvidence, _FinishReason, _scalar
+from ._text_usage import _CHAT_FIELDS, _GEMINI_FIELDS, _TextUsage, _Usage, _normalize_usage
 from .identity import GenerationId, SessionId, TurnId
 
 
 _State = Literal["completed", "failed", "cancelled"]
-_Usage = tuple[tuple[str, int | float | bool | str | None], ...]
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -26,6 +26,7 @@ class _GenerationAttemptResult:
     finishes: tuple[str | int, ...]
     usages: tuple[_Usage, ...]
     provider_finish_reason: _FinishReason
+    usage: _TextUsage | None = None
 
     @property
     def finish_reason(self) -> _FinishReason:
@@ -82,7 +83,9 @@ class _GenerationAttempt:
         if usage is not None:
             for key in fields:
                 value = _read(usage, key)
-                values.append((key, value if type(value) in (int, float, bool, str) else None))
+                kind = type(value)
+                scalar = kind is int or kind is float or kind is bool or kind is str
+                values.append((key, value if scalar else None))
         with self.request._lock:
             if self.request.active is not self:
                 return
@@ -105,8 +108,7 @@ class _GenerationAttempt:
 
     def chat_chunk(self, chunk, choice, delta):
         refusal = _read(delta, "refusal")
-        self._observe(choice, _read(chunk, "usage"),
-                      ("prompt_tokens", "completion_tokens", "total_tokens"),
+        self._observe(choice, _read(chunk, "usage"), _CHAT_FIELDS,
                       refused=type(refusal) is str and bool(refusal),
                       tool=(_read(delta, "tool_calls") is not None or
                             _read(delta, "function_call") is not None))
@@ -118,8 +120,7 @@ class _GenerationAttempt:
         tool = type(parts) in (list, tuple) and any(
             _read(part, "function_call") is not None for part in parts
         )
-        self._observe(first, _read(chunk, "usage_metadata"),
-                      ("prompt_token_count", "candidates_token_count", "total_token_count"),
+        self._observe(first, _read(chunk, "usage_metadata"), _GEMINI_FIELDS,
                       gemini=True, tool=tool,
                       block=_scalar(_read(_read(chunk, "prompt_feedback"), "block_reason")))
         if text is not None:
@@ -131,11 +132,12 @@ class _GenerationAttempt:
             if request.active is not self:
                 return
             request.active = None
+            usages = tuple(self._usages)
             request.result = _GenerationAttemptResult(
                 request.session_id, request.turn_id, request.generation_id,
                 self.number, self.provider, self.model, state,
-                "".join(self._parts), tuple(self._finishes), tuple(self._usages),
-                self._evidence.resolve(),
+                "".join(self._parts), tuple(self._finishes), usages,
+                self._evidence.resolve(), usage=_normalize_usage(self.provider, usages),
             )
             self._parts.clear()
             self._finishes.clear()

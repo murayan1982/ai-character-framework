@@ -2,7 +2,7 @@
 
 2026-12-17 · Phase 4 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入24件（Phase 0〜3とFW-610-4a・4b）、未承認18件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入25件（Phase 0〜3とFW-610-4a〜4c）、未承認17件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -30,7 +30,7 @@
 | FW-610-3h | モデル別の推論・温度・上限を送信直前まで検証 | ACCEPTED |
 | FW-610-4a | 要求・試行単位の内部結果を分離 | ACCEPTED |
 | FW-610-4b | 終了理由の正規化 | ACCEPTED |
-| FW-610-4c | usageの個別欠損処理 | NOT_AUTHORIZED |
+| FW-610-4c | usageの個別欠損処理 | ACCEPTED |
 | FW-610-4d | TextChatResultと成功判定の統合 | NOT_AUTHORIZED |
 | FW-610-5a | rawの本文保持と3メソッドの整合 | NOT_AUTHORIZED |
 | FW-610-5b | Geminiの追加要約抑止 | NOT_AUTHORIZED |
@@ -439,3 +439,37 @@ FR-610-06およびT610-07・T610-09・T610-11のうち、内部終了理由の�
 未実施・未検証 ｜ usageの個別欠損・0・不正値の正規化、公開TextChatResultへの終了理由・usage追加、rawモード固有の成功判定・本文処理・fallback条件、履歴復元、通知・中断・reset・closeの競合制御、明示的なinterrupted判定、実サービスとの通信による互換性検証。
 
 Phase 4 IN_PROGRESS。正式受入24/42件（57.1%）、未承認18件。次は FW-610-4c READY / NOT_AUTHORIZED（usageの個別欠損処理）。
+
+### FW-610-4c ｜ usageの個別欠損処理
+
+2026-12-17 ｜ FW-610-4c ACCEPTED / CLOSED ｜ 基点 `2a05d8569b0aecebff5af5240d1f254c18351127`
+
+#### 正式受入前の照合
+
+| レビュー済みファイル | LF正規化SHA-256 |
+|---|---|
+| framework/_text_usage.py | 8d8991c0c81b64ed1f7bc505aaba8123b222b820f5ff6256b9b04e86784b9a98 |
+| framework/_text_generation_result.py | 58a0b9b4ee69a8f68ed44247075f175ef9f46b13f8862b0af0e949424358ecd7 |
+| tests/test_text_usage.py | d5d2a76146d20aac6efd3b472f72bdfa617a81d3f03b5f006754e0af4a8ede1a |
+
+AC-4c-12 PASS。Windows作業ツリーの3ファイルが承認値と完全一致し、指定外差分は0件。実装・オフライン検証の実行記録、Fakeによる通信遮断、公開Facade smokeのlive検証スキップを照合し、実API送信0件を確認した。
+
+#### 受入内容
+
+- 内部専用の不変型 `_TextUsage` を追加した。入力・出力・合計にはOpenAIとGrokの `prompt_tokens`・`completion_tokens`・`total_tokens`、Geminiの `prompt_token_count`・`candidates_token_count`・`total_token_count` をそれぞれ対応付ける。
+- `type(value) is int and value >= 0` の値だけを採用し、明示的な0と欠損を区別する。全項目欠損なら `usage=None` とする。項目ごとに最後の有効値を保持し、後続の欠損・不正値では消去しない。加算、逆算、最大値採用、独自補完を行わず、推論量などの二重加算を防ぐ。
+- 要求・試行・セッションごとに分離し、失敗・取消時も確定時点までの観測値を保持する。先行試行の値を引き継がない。4a・4bと各修正工程の契約を維持し、不変スナップショットの確定後は遅延観測を破棄する。公開API127件とTextChatResult既存6フィールドを維持した。
+
+#### 検証記録
+
+- Windows Codex ｜ 既存正式受入回帰977/977 PASS、4c新規試験18/18 PASS、全回帰995/995 PASS。公開Facade smoke PASS、live LLM checkは意図どおりSKIP。実API送信0件。
+- ChatGPT Web独立レビュー ｜ 関連モジュールを抽出し、公開入口をFacade実体に割り当てて検証した。4a関連32/32 PASS、4b関連22/22 PASS、4c独立再実行18/18 PASS、独立抽出回帰合計72/72 PASS。4b独立追加試験再実行8/8 PASS、4c独立追加試験8/8 PASS、独立実行総数88/88 PASS。修正指摘0件、実API送信0件。AC-4c-01〜11 PASS。AC-4c-12は上記の残存照合成功後にPASSとした。
+- 固定SDKを必要とする4bの2試験、全995件の回帰、完全な公開Facade smokeはWindows側で検証した。ChatGPT Webの独立実行範囲には含めない。
+
+#### 受入範囲と次工程
+
+FR-610-08、T610-10、T610-11のうち、内部usageの取得・保持・正規化に対応する範囲のみ正式受入とする。空choicesのusage専用チャンクは従来のcharacter失敗動作を維持し、取得済みusageを内部結果に保持する範囲で受け入れた。4a・4bの既存受入範囲は変更しない。
+
+未実施・未検証 ｜ 公開TextChatUsage型の追加、TextChatResultへのfinish_reason・usage追加、公開結果と成功判定の統合、raw本文処理、raw経路のusage専用終端チャンクの正常処理、raw固有のfallback条件、履歴復元、通知・中断・reset・closeの競合制御、実サービスとの通信による互換性検証。
+
+Phase 4 IN_PROGRESS。正式受入25/42件（59.5%）、未承認17件。次は FW-610-4d READY / NOT_AUTHORIZED（TextChatResultと成功判定の統合）。
