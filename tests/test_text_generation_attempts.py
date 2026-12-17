@@ -259,7 +259,8 @@ class AttemptTests(unittest.TestCase):
     def test_17_public(self):
         self.assertEqual(len(framework.__all__), 127)
         self.assertEqual(tuple(f.name for f in fields(TextChatResult)), (
-            "outcome", "text", "public_error_code", "safe_message", "retryable", "public_metadata"))
+            "outcome", "text", "public_error_code", "safe_message", "retryable", "public_metadata",
+            "finish_reason", "usage"))
         s = self.session("google")
         events = []
         s.on_realtime_event(events.append)

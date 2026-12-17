@@ -38,6 +38,36 @@ TextChatPublicErrorCode = Literal[
 ]
 
 
+TextChatFinishReason = Literal[
+    "stop", "length", "refused", "content_filter", "interrupted", "error", "unknown"
+]
+
+
+@dataclass(frozen=True, slots=True)
+class TextChatUsage:
+    """Reported counters for the final attempt. Missing counters stay unknown."""
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("input_tokens", "output_tokens", "total_tokens"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                object.__setattr__(self, name, None)
+
+
+def _observation_kwargs(finish_reason: TextChatFinishReason, usage: TextChatUsage | None):
+    """Omit default extensions for subclasses with a legacy constructor."""
+    kwargs = {}
+    if finish_reason != "unknown":
+        kwargs["finish_reason"] = finish_reason
+    if usage is not None:
+        kwargs["usage"] = usage
+    return kwargs
+
+
 @dataclass(frozen=True, slots=True)
 class TextChatResult:
     """Provider-neutral public result for text chat operations.
@@ -56,6 +86,19 @@ class TextChatResult:
     safe_message: str | None = None
     retryable: bool = False
     public_metadata: Mapping[str, str] = field(default_factory=dict)
+    finish_reason: TextChatFinishReason = field(
+        default="unknown", kw_only=True, compare=False, repr=False
+    )
+    usage: TextChatUsage | None = field(default=None, kw_only=True, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        usage = self.usage
+        if usage is None:
+            return
+        if not issubclass(type(usage), TextChatUsage):
+            raise TypeError("usage must be TextChatUsage or None")
+        if usage.input_tokens is None and usage.output_tokens is None and usage.total_tokens is None:
+            object.__setattr__(self, "usage", None)
 
     @property
     def is_completed(self) -> bool:
@@ -88,6 +131,8 @@ class TextChatResult:
         *,
         safe_message: str | None = None,
         public_metadata: Mapping[str, str] | None = None,
+        finish_reason: TextChatFinishReason = "unknown",
+        usage: TextChatUsage | None = None,
     ) -> "TextChatResult":
         """Build a completed text chat result."""
 
@@ -97,6 +142,7 @@ class TextChatResult:
             safe_message=safe_message,
             retryable=False,
             public_metadata=public_metadata or {},
+            **_observation_kwargs(finish_reason, usage),
         )
 
     @classmethod
@@ -107,6 +153,8 @@ class TextChatResult:
         safe_message: str | None = None,
         retryable: bool = False,
         public_metadata: Mapping[str, str] | None = None,
+        finish_reason: TextChatFinishReason = "unknown",
+        usage: TextChatUsage | None = None,
     ) -> "TextChatResult":
         """Build a failed text chat result with a provider-neutral error code."""
 
@@ -117,6 +165,7 @@ class TextChatResult:
             safe_message=safe_message,
             retryable=retryable,
             public_metadata=public_metadata or {},
+            **_observation_kwargs(finish_reason, usage),
         )
 
     @classmethod
@@ -125,6 +174,8 @@ class TextChatResult:
         *,
         safe_message: str | None = None,
         public_metadata: Mapping[str, str] | None = None,
+        finish_reason: TextChatFinishReason = "unknown",
+        usage: TextChatUsage | None = None,
     ) -> "TextChatResult":
         """Build an interrupted text chat result."""
 
@@ -135,4 +186,5 @@ class TextChatResult:
             safe_message=safe_message,
             retryable=True,
             public_metadata=public_metadata or {},
+            **_observation_kwargs(finish_reason, usage),
         )

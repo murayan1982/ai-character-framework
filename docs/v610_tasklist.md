@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-17 · Phase 4 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-17 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 READY / NOT_AUTHORIZED · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入25件（Phase 0〜3とFW-610-4a〜4c）、未承認17件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入26件（Phase 0〜4、61.9%）、未承認16件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -31,7 +31,7 @@
 | FW-610-4a | 要求・試行単位の内部結果を分離 | ACCEPTED |
 | FW-610-4b | 終了理由の正規化 | ACCEPTED |
 | FW-610-4c | usageの個別欠損処理 | ACCEPTED |
-| FW-610-4d | TextChatResultと成功判定の統合 | NOT_AUTHORIZED |
+| FW-610-4d | TextChatResultと成功判定の統合 | ACCEPTED |
 | FW-610-5a | rawの本文保持と3メソッドの整合 | NOT_AUTHORIZED |
 | FW-610-5b | Geminiの追加要約抑止 | NOT_AUTHORIZED |
 | FW-610-6a | 部分受信時の切替禁止と履歴隔離 | NOT_AUTHORIZED |
@@ -473,3 +473,50 @@ FR-610-08、T610-10、T610-11のうち、内部usageの取得・保持・正規�
 未実施・未検証 ｜ 公開TextChatUsage型の追加、TextChatResultへのfinish_reason・usage追加、公開結果と成功判定の統合、raw本文処理、raw経路のusage専用終端チャンクの正常処理、raw固有のfallback条件、履歴復元、通知・中断・reset・closeの競合制御、実サービスとの通信による互換性検証。
 
 Phase 4 IN_PROGRESS。正式受入25/42件（59.5%）、未承認17件。次は FW-610-4d READY / NOT_AUTHORIZED（TextChatResultと成功判定の統合）。
+
+### FW-610-4d ｜ TextChatResultと成功判定の統合
+
+2026-12-17 ｜ FW-610-4d、FW-610-4d-CORRECTIVE-R1 ともに ACCEPTED / CLOSED。FINDING-01〜03 は RESOLVED。R1 は4dに含めて計上。
+
+基点 `b4c0fbd1112aa217b255ed5761f6368ef539364c`。ChatGPT Webで初回・R1両レビューZIPのSHA-256が一致。WindowsでR1と作業ツリーの6/6件が一致。
+
+| レビュー済みファイル | SHA-256（LF正規化） |
+|---|---|
+| framework/text_chat_result.py | 9cb32e92775e1f21376f8605fdce137830b0427aa547d3e9fc35afef49928ff4 |
+| framework/facade.py | 6eb8a2fdb4e29a074dfcdf16bde2936fb7b0d1276ae22bb7ee875a3171f950f5 |
+| framework/_text_result_policy.py | 4b564d2d0fb66e68f4a696f326ed3c57403685da824fdf1c2be816c4b885b940 |
+| tests/test_text_generation_attempts.py | 19c1c009fc739c4502c51a55640b436e5d376d08501a8f2b8878c29d3acac0f8 |
+| tests/test_text_usage.py | 3006f9e9b54b89fdc9e7bf7bc516ddfd0614549271454facd60c1d00eb40d3be |
+| tests/test_text_chat_result_integration.py | eb04f836363ff9c72400dfd6a47024c2c7793ef8f508ad4a62b60a87a59cdd6c |
+
+#### 受入内容
+
+- TextChatResultにキーワード専用の finish_reason（既定 unknown）と usage（既定 None）を追加。旧6位置引数、__match_args__、旧6項目による等価性・hash・repr、9種類のoutcome、既存3生成メソッド、interruptedのretryable=Trueを維持。fields/asdict/astupleは8項目。
+- 公開TextChatUsageは結果モジュールのみで公開し、内部型から独立した不変値型とした。0を含む非負の厳密なintを保持し、欠損・不正値・boolは項目ごとにNone、全欠損なら結果のusage=None。最終試行からのみ転記し、再集約・再送信なし。
+- 要求ごとに確定したスナップショットを渡し、標準経路と既存の上書き・旧Fake経路を分離。失敗・取消時も観測値を保持し、観測不能時はunknown/None。要求間・セッション間・再入時の混入を防ぎ、characterの本文、成功判定、fallback条件、通知を維持。
+- rawは内部の純粋判定のみ。stopかつ非空本文で成功し本文を無加工で返す。length、未知理由、矛盾、tool等は失敗。拒否、フィルター、明示的中断、close、異常終了も判定し、非成功時はtext=None。公開raw経路は無効。
+- R1 FINDING-01：拒否・content_filter・lengthの観測後に異常終了した場合はretryable=False。SDK例外を優先し観測済みusageを保持。
+- R1 FINDING-02：ask/ask_streamの動的な上書きを尊重し、不要なFake SDK呼び出しを防止。標準経路に戻った後も観測を維持。
+- R1 FINDING-03：追加2項目が既定値なら旧コンストラクターを呼び、旧6項目のみを受けるTextChatResult派生クラスの生成メソッド互換性を回復。再実行なし。
+- 4a〜4cの内部観測、Engine、factory、ルート公開API127件と順序、TextChatSessionInfo 18項目、FW source 6.0.0、Text Chat API 4.0、SDK・秘密情報の遅延importを維持。実API送信0件。
+
+#### 検証記録
+
+- Windows初回は既存995/995＋新規48/48で1043/1043 PASS。R1修正前は追加3メソッドの11条件で8 failures / 3 errors（subtest単位）を再現。初回4dの48件はPASS。
+- Windows修正後はR1新規3/3、4d合計51/51、4a 32/32、4b 24/24、4c 18/18 PASS。既存995/995を含む全回帰1046/1046 PASS、failure/error/skip各0。公開Facade smoke PASS、live checkは意図的SKIP、実API送信0件。
+- ChatGPT Web初回はZIPと6ファイルのハッシュ、既存4ファイルへの差分再適用結果が一致。既存2テストの期待値変更が限定範囲内と確認。独立抽出再実行118/118 PASS、追加検証で3件を指摘。
+- ChatGPT Web再レビューはR1差分6/6・基点差分4/4の再適用が一致。初回48試験メソッドに変更なし。修正対象4ファイル、累計6ファイルが一致。初回実ソースに追加3試験を適用して8 failures / 3 errorsを再現し、修正後は11条件すべて解消。独立抽出再実行121/121 PASS（4a 32、4b 22、4c 18、4d 49）。別途、前回独立追加試験4/4と動的メソッド比較2条件もPASS。通信遮断、実API送信0件。
+- 固定SDKを要する4bの2試験、完全なルートパッケージを要する4dの2試験、全1046件の回帰と完全な公開Facade smokeはWindowsのみで実行。Webでは公開順序を静的照合。
+- Windows検証とWeb静的レビュー・独立検証の総合判定でAC-4d-01〜15全条件PASS。本同期での再回帰成功と作業ツリー・index・コミットblobの照合一致を確定条件とする。
+
+#### 受入範囲と後続検証
+
+- FR-610-07 / T610-08はrawの打ち切りを成功扱いしない内部純粋判定に限定。T610-07、09、10、11、20等も4dの内部判定、公開結果型、既存character互換性、公開契約維持の範囲に限る。
+- raw本文蓄積、実経路でのタグ・空白・改行の完全保持、公開ask/ask_stream/ask_resultのraw動作、16 MiB保護と通知、usage専用終端チャンクのraw正常処理、Gemini補助要求抑止、raw固有fallbackと履歴復元、明示的中断・reset・closeの競合、公開イベントと安全例外の全体統合は後続。raw全体の受入はPhase 6統合確認まで保留。
+- 外部アプリとの完全な互換性、旧版pickle復元、実プロバイダー互換性・実上限・課金実測、API版4.1同期、公開・配布、移行文書更新は未検証または未実施。旧v5.1 smokeの既存不整合候補は静的指摘のみで今回の修正・実行なし。
+
+### 2026-12-17 ｜ Phase 4 COMPLETED / ACCEPTED / CLOSED
+
+FW-610-4a〜4dは各CORRECTIVE工程を含め4/4件 ACCEPTED / CLOSED。正式受入26/42件（61.9%）、未承認16件、重複タスクID0件。同期時の再実行成功をもって全回帰1046/1046 PASS、公開Facade smoke PASS、ルート公開API127件維持、実API送信0件を確定。
+
+Phase 5 READY / NOT_AUTHORIZED。次は FW-610-5a READY / NOT_AUTHORIZED（rawの本文保持と3メソッドの整合）。タスク表はNOT_AUTHORIZEDを維持。raw公開経路は受入対象外。Phase 5以降の実装・実サービス検証・リリースは別途承認が必要。

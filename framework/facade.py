@@ -17,7 +17,8 @@ if TYPE_CHECKING:
 from framework.text_generation_settings import InvalidGenerationSettings, TextGenerationSettings
 from framework.version import TEXT_CHAT_API_VERSION
 from framework.identity import EventSequence, GenerationId, SessionId, TurnId
-from framework._text_generation_result import _GenerationRequestContext
+from framework._text_generation_result import _GenerationAttemptResult, _GenerationRequestContext
+from framework._text_result_policy import _public_observation
 from framework.lifecycle import RealtimePhase, TurnOutcome
 from framework.realtime import (
     RealtimeErrorCode,
@@ -127,6 +128,11 @@ class _TextChatRealtimeTurnContext:
     turn_id: TurnId
     generation_id: GenerationId
     input_text: str = field(repr=False)
+
+
+@dataclass(slots=True, repr=False)
+class _ResultCapture:
+    attempt: _GenerationAttemptResult | None = None
 
 
 class TextChatSession:
@@ -508,13 +514,18 @@ class TextChatSession:
         if getattr(self, "_fw_public_closed", False):
             return TextChatResult.failed(
                 public_error_code="session_closed",
+                finish_reason="error",
                 safe_message="Text chat session is closed.",
                 retryable=False,
                 public_metadata={"boundary": "text_chat"},
             )
 
+        capture = _ResultCapture()
         try:
-            response = self.ask(message)
+            if _uses_standard_text_methods(self):
+                response = "".join(self._character_stream(message, capture))
+            else:
+                response = self.ask(message)
         except Exception as exc:  # noqa: BLE001 - public boundary converts to safe result
             classification = _classify_text_chat_exception(exc)
             from .callback_isolation import criticality_for_stage, stage_failure_policy
@@ -522,7 +533,10 @@ class TextChatSession:
             failure_policy = stage_failure_policy(
                 criticality_for_stage("text_generation")
             )
+            reason, usage = _public_observation(capture.attempt)
             return TextChatResult.failed(
+                finish_reason=reason,
+                usage=usage,
                 public_error_code=classification.public_error_code,
                 safe_message=classification.safe_message,
                 retryable=classification.retryable,
@@ -534,8 +548,11 @@ class TextChatSession:
             )
 
         text = _text_chat_response_to_text(response)
+        reason, usage = _public_observation(capture.attempt)
         if text is None:
             return TextChatResult.failed(
+                finish_reason=reason,
+                usage=usage,
                 public_error_code="empty_response",
                 safe_message="Text chat returned no response text.",
                 retryable=True,
@@ -544,10 +561,18 @@ class TextChatSession:
 
         return TextChatResult.completed(
             text,
+            finish_reason=reason,
+            usage=usage,
             public_metadata={"boundary": "text_chat"},
         )
+
     def ask_stream(self, text: str) -> Generator[str, None, None]:
         """Send one text turn and yield assistant response chunks."""
+        yield from self._character_stream(text, None)
+
+    def _character_stream(
+        self, text: str, capture: _ResultCapture | None
+    ) -> Generator[str, None, None]:
         with self._realtime_event_lock:
             if self.is_closed:
                 return
@@ -561,6 +586,8 @@ class TextChatSession:
             with self._realtime_event_lock:
                 self._generation_requests.discard(request)
                 request.release()
+                if capture is not None:
+                    capture.attempt = request.result
             stream.close()
 
     def _stream_turn(self, context, stream):
@@ -814,6 +841,25 @@ class TextChatSession:
 
         self.interrupt_result()
         return True
+
+
+# Keep the original functions even when callers patch the class itself.
+_STANDARD_ASK = TextChatSession.ask
+_STANDARD_ASK_STREAM = TextChatSession.ask_stream
+
+
+def _uses_standard_text_methods(session: object) -> bool:
+    if type(session) is not TextChatSession:
+        return False
+    # Dynamic lookup can replace either method without changing its dictionary entry.
+    if TextChatSession.__getattribute__ is not object.__getattribute__:
+        return False
+    return (
+        "ask" not in vars(session)
+        and "ask_stream" not in vars(session)
+        and vars(TextChatSession).get("ask") is _STANDARD_ASK
+        and vars(TextChatSession).get("ask_stream") is _STANDARD_ASK_STREAM
+    )
 
 
 def _resolve_preset_name(preset: str | None) -> str:

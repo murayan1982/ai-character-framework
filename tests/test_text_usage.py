@@ -255,4 +255,5 @@ class StreamUsageTests(unittest.TestCase):
         self.assertEqual(len(PUBLIC_API_NAMES), 127)
         self.assertEqual(tuple(framework.__all__), PUBLIC_API_NAMES)
         self.assertEqual(tuple(f.name for f in fields(TextChatResult)), (
-            "outcome", "text", "public_error_code", "safe_message", "retryable", "public_metadata"))
+            "outcome", "text", "public_error_code", "safe_message", "retryable", "public_metadata",
+            "finish_reason", "usage"))
