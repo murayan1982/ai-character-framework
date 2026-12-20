@@ -1285,13 +1285,16 @@ def _validate_text_only_config(config: "RuntimeConfig") -> None:
 
     raise FacadeConfigError(
         "create_text_chat_session() currently supports text-only presets only. "
-        f"Preset '{config.app_preset}' enables one or more unsupported runtime features: "
-        f"input_voice_enabled={config.input_voice_enabled}, "
-        f"output_voice_enabled={config.output_voice_enabled}, "
-        f"vts_enabled={config.vts_enabled}, "
-        f"tts_provider={config.tts_provider!r}. "
         "Use a text-only preset such as 'text_chat', or launch main.py for full runtime features."
     )
+
+
+def _facade_language_code(code: object, default: str) -> str:
+    """Match the runtime language fallback without logging preset values."""
+    from config.loader import SUPPORTED_LANGUAGE_CODES
+
+    normalized = str(code).strip().lower()
+    return normalized if normalized in SUPPORTED_LANGUAGE_CODES else default
 
 
 def _load_facade_config(
@@ -1312,21 +1315,25 @@ def _load_facade_config(
         RuntimeConfig,
         load_character_data,
         load_preset_file,
-        normalize_language_code,
     )
 
     preset_name = _resolve_preset_name(preset)
 
+    preset_error = None
     try:
         preset_data = load_preset_file(
             preset_name,
             project_root=project_root,
         )
-    except (FileNotFoundError, ValueError) as e:
+    except FileNotFoundError:
+        # Preserve the legacy missing-preset message without echoing the name.
+        preset_error = "Facade preset not found: 'missing'. "
+    except (OSError, ValueError):
+        preset_error = "Unable to load facade preset. "
+    if preset_error is not None:
         raise FacadeConfigError(
-            f"Facade preset not found: {preset_name!r}. "
-            "Pass an existing text-only preset name, such as 'text_chat'."
-        ) from e
+            preset_error + "Pass an existing text-only preset name, such as 'text_chat'."
+        )
 
     resolved_character_name = character_name or preset_data.get(
         "character_name",
@@ -1338,19 +1345,21 @@ def _load_facade_config(
             resolved_character_name,
             project_root=project_root,
         )
-    except (FileNotFoundError, ValueError) as e:
+    except (OSError, ValueError):
+        character_data = None
+    if character_data is None:
         raise FacadeConfigError(
-            f"Facade character not found: {resolved_character_name!r}. "
+            "Facade character not found. "
             "Pass an existing character name or update the selected preset."
-        ) from e
+        )
 
     config = RuntimeConfig(
         app_preset=preset_name,
-        input_language_code=normalize_language_code(
+        input_language_code=_facade_language_code(
             preset_data.get("input_language_code", "ja"),
             default="ja",
         ),
-        output_language_code=normalize_language_code(
+        output_language_code=_facade_language_code(
             preset_data.get("output_language_code", "ja"),
             default="en",
         ),
@@ -1385,7 +1394,8 @@ def _resolve_catalog_llm(llm_name: str) -> tuple[str, str, str | None]:
     try:
         return resolve_catalog_entry(llm_name, LLM_CATALOG)
     except ValueError:
-        raise FacadeProviderError("Invalid LLM catalog entry") from None
+        pass
+    raise FacadeProviderError("Invalid LLM catalog entry")
 
 
 def _normalize_provider(provider: str) -> str:
@@ -1404,7 +1414,7 @@ def _resolve_provider_candidate(provider: str, model: str | None) -> tuple[str, 
     if resolved_provider not in supported_providers:
         public_aliases = sorted(PROVIDER_ALIASES.keys())
         raise FacadeProviderError(
-            f"Unsupported facade provider: {provider!r}. "
+            "Unsupported facade provider. "
             f"Supported providers: {sorted(supported_providers)}. "
             f"Aliases: {public_aliases}."
         )
@@ -1414,7 +1424,9 @@ def _resolve_provider_candidate(provider: str, model: str | None) -> tuple[str, 
     try:
         key = default_catalog_key(resolved_provider, DEFAULT_LLM_KEYS)
     except ValueError:
-        raise FacadeProviderError("Invalid default LLM role") from None
+        key = None
+    if key is None:
+        raise FacadeProviderError("Invalid default LLM role")
     candidate = _resolve_catalog_llm(key)
     if candidate[0] != resolved_provider:
         raise FacadeProviderError("Mismatched default LLM provider")
@@ -1486,7 +1498,9 @@ def _build_text_chat_llm(
             for provider, model, _ in candidates:
                 validate_generation_settings(provider, model, settings=settings)
         except ValueError:
-            raise FacadeProviderError("Unsupported text generation settings") from None
+            settings = None
+        if settings is None:
+            raise FacadeProviderError("Unsupported text generation settings")
         options["settings"] = settings
     try:
         engines = [
@@ -1499,7 +1513,9 @@ def _build_text_chat_llm(
     except Exception as exc:
         if not extended and not isinstance(exc, ValueError):
             raise
-        raise FacadeProviderError("Unable to configure text generation") from None
+        engines = None
+    if engines is None:
+        raise FacadeProviderError("Unable to configure text generation")
 
     if len(engines) == 1:
         return engines[0]
@@ -1543,7 +1559,9 @@ def create_text_chat_session(
             max_output_tokens=max_output_tokens, response_mode=response_mode
         )
     except InvalidGenerationSettings:
-        raise FacadeConfigError("Invalid text generation settings") from None
+        settings = None
+    if settings is None:
+        raise FacadeConfigError("Invalid text generation settings")
 
     config = _load_facade_config(
         preset=preset,

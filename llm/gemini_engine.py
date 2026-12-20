@@ -9,6 +9,12 @@ if TYPE_CHECKING:
     from framework.text_generation_settings import TextGenerationSettings
 
 
+def _initialization_error(exc):
+    categories = (ValueError, ImportError, TimeoutError, ConnectionError, PermissionError,
+                  InterruptedError, OSError, TypeError, RuntimeError)
+    return next((cls for cls in categories if isinstance(exc, cls)), RuntimeError)
+
+
 class GeminiEngine(BaseLLM):
     def __init__(
         self,
@@ -26,9 +32,16 @@ class GeminiEngine(BaseLLM):
         if not GOOGLE_API_KEY:
             raise EnvironmentError("GOOGLE_API_KEY is not defined.")
 
-        from google import genai
-
-        self.client = genai.Client(api_key=GOOGLE_API_KEY)
+        # Keep legacy error categories without retaining SDK exceptions.
+        try:
+            from google import genai
+            self.client = genai.Client(api_key=GOOGLE_API_KEY)
+        except Exception as exc:
+            category = _initialization_error(exc)
+        else:
+            category = None
+        if category is not None:
+            raise category("Unable to initialize google client")
         self.model_id = model
         self.turn_count = 0
         self.current_mood = "Normal"
@@ -50,18 +63,24 @@ class GeminiEngine(BaseLLM):
         self._start_new_session()
 
     def _start_new_session(self) -> None:
-        self.chat = self.client.chats.create(
-            model=self.model_id,
-            config={
-                "system_instruction": self.base_instruction,
-                "temperature": LLM_TEMPERATURE,
-                "max_output_tokens": (
-                    self._settings.max_output_tokens
-                    if self._settings is not None
-                    else MAX_TOKENS_NORMAL
-                ),
-            },
-        )
+        try:
+            self.chat = self.client.chats.create(
+                model=self.model_id,
+                config={
+                    "system_instruction": self.base_instruction,
+                    "temperature": LLM_TEMPERATURE,
+                    "max_output_tokens": (
+                        self._settings.max_output_tokens
+                        if self._settings is not None
+                        else MAX_TOKENS_NORMAL
+                    ),
+                },
+            )
+        except Exception as exc:
+            category = _initialization_error(exc)
+        else:
+            return
+        raise category("Unable to initialize google chat")
 
     def _open_raw_stream(self, text, active, snapshot):
         from framework._raw_text_history import _gemini_chat, _restoring
@@ -128,8 +147,11 @@ class GeminiEngine(BaseLLM):
                 clean_text = tag_pattern.sub("", buffer)
                 yield clean_text, emotions
 
-        except Exception as e:
-            raise RuntimeError(f"{self.provider_name} failed: {e}") from e
+        except Exception:
+            pass
+        else:
+            return
+        raise RuntimeError("google failed: text generation failed")
 
     def _refresh_session_with_mood(self) -> None:
         try:

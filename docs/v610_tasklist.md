@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-20 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 IN_PROGRESS（2/3） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-21 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 READY / NOT_AUTHORIZED · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入30件（Phase 0〜5と6a・6b、71.4%）、未承認12件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入31件（Phase 0〜6、73.8%）、未承認11件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -36,7 +36,7 @@
 | FW-610-5b | Geminiの追加要約抑止 | ACCEPTED |
 | FW-610-6a | rawの直接指定限定・FW自動再送と切替の禁止・履歴隔離 | ACCEPTED |
 | FW-610-6b | interrupt・reset・closeの競合処理 | ACCEPTED |
-| FW-610-6c | 公開イベントと安全な例外分類 | NOT_AUTHORIZED |
+| FW-610-6c | 公開イベントと安全な例外分類 | ACCEPTED |
 | FW-610-7a | 通信禁止のFake総合試験 | NOT_AUTHORIZED |
 | FW-610-7b | v6.0.0既存回帰と基点比較 | NOT_AUTHORIZED |
 | FW-610-7c | 公開API一覧・遅延import検証 | NOT_AUTHORIZED |
@@ -51,7 +51,7 @@
 
 ## 受入試験案
 
-Phase 7の総合試験は全25群とも NOT_RUN。改訂T610-15は6aの範囲でオフライン合格。詳細設計2fの追加条件を各試験群に含める。通信禁止のFakeを使用し、3社共通項目は各社形式で実施。raw の期待値は詳細設計2fと2026-12-20の方針B改訂に従う。経路と切替は改訂後のD3を優先する。
+Phase 7の総合試験は全25群とも NOT_RUN。改訂T610-15は6a、T610-17は6b、T610-19は6cの各受入範囲でオフライン合格。詳細設計2fの追加条件を各試験群に含める。通信禁止のFakeを使用し、3社共通項目は各社形式で実施。raw の期待値は詳細設計2fと2026-12-20の方針B改訂に従う。経路と切替は改訂後のD3を優先する。
 
 | ID | 条件と期待結果 |
 |---|---|
@@ -694,3 +694,30 @@ b42ea101e09b4e0f69a9a05fb40a8f42117b97c8631c816911b5b6b65312a3f4  tests/test_raw
 ```
 
 正式受入30/42件（71.4%）、未承認12件。Phase 6 IN_PROGRESS（2/3）。次工程FW-610-6cはREADY / NOT_AUTHORIZED。6cの実装、公開raw有効化、実API送信、リリース・配布には別途承認が必要。
+
+### 2026-12-21 ｜ FW-610-6c ACCEPTED / CLOSED
+
+基点 `ad3d10270aaf94efebad0e99b9f52d8f2a1b83a4`。FW-610-6c-CORRECTIVE-R1もACCEPTED / CLOSED。FINDING-01・02はRESOLVED。R1は6cの内訳とし、タスクIDは追加しない。
+
+- 公開イベントと安全な例外分類を確認。characterのfallbackで生例外や動的なプロバイダー名を診断出力せず、先行例外を後続試行へ連鎖させない。標準3社の生成失敗は固定文言とし、設定・初期化失敗時の入力値やSDK例外の露出を抑止。OBS-01〜04を解消し、OBS-05の既存の結果・イベント語彙を維持した。
+- R1でFacadeの言語設定値を警告に出さず、設定欠損時と未対応値の既定動作を維持。preset・characterの探索で発生するOSErrorを安全なFacadeConfigErrorへ変換。既存互換性のためpresetのFileNotFoundErrorでは固定の'missing'表現を保持する。
+- Windowsの通信遮断下で既存1,178件＋6c初回15件＋R1追加6件＝全回帰1,199/1,199 PASS。失敗・エラー・skip各0。公開安全性21件のsubTestは計300件。公開Facade smoke PASS、liveのみ意図的SKIP、実API送信0。公開API127名と順序を維持。
+- Windowsでは長い名前の実探索4条件が修正前後とも内部でFileNotFoundError。別途OSError・PermissionErrorの注入8条件で解消を確認。ChatGPT Web独立再レビューでは実探索4条件を含む修正前17件の失敗を再現し、修正後の公開安全性21/21、抽出回帰283/283、追加の言語設定81/81系列が合格。これらをWindows全回帰件数に加算しない。
+- AC-6c-01〜12、AC-R1-01〜08を受入。FR-610-14、NFR-610-03、T610-19の判定は6cのオフライン範囲に限定。外部LLMが直接送出するcharacter例外はask・ask_streamで同一性を維持する。第三者SDK独自の出力やフレーム内の全ローカル変数は保証範囲外。
+
+レビュー済み6ファイルのLF SHA-256
+
+```text
+f0354da3c27e938f6cd5292a59488827bfd87b9a6c0546602a17e91578c5f512  framework/facade.py
+5952bbb84214c09cf0a2d1295bb5fe421b10cef5b35246d172c78014c91ef2c2  tests/test_text_public_safety.py
+6a24a5e0637ed0b4b32b017db907dd66436db990953b898150ad3c3e780b16a1  llm/fallback_llm.py
+3217e8f234d0174616b6388dd2a35bb938450d4cb538471353b5e5c5ca4c7920  llm/gemini_engine.py
+7e81dd1e3a241a6e50f1ff64dd3fb2eae1001cc42efec627c836dd6b124d9448  llm/grok_engine.py
+e85b3ca2249ab0f9fa25611fbf4aadb161f7e60f5fb5de0d58957b73114c3117  llm/openai_engine.py
+```
+
+### 2026-12-21 ｜ Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3）
+
+6aのraw直接指定限定・履歴隔離、6bの中断・reset・closeと通知の競合制御、6cの公開イベント・例外と診断の情報保護を受入。6a方針Bを維持し、rawのFW自動再送・候補切替は行わない。旧切替許可側はNOT_MET、要求全体の未送信証明はNOT_PROVENのまま。
+
+正式受入31/42件（73.8%）、未承認11件。Phase 7およびFW-610-7aはREADY / NOT_AUTHORIZED。Phase 7総合試験25群は全てNOT_RUN。実サービス、SDK内部HTTP再試行、物理通信停止・課金停止、全競合順序の網羅は未検証。公開rawはDISABLED。Phase 7の実施、公開raw有効化、実API送信、タグ・Release・配布には別途承認が必要。

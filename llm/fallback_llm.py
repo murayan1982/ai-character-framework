@@ -47,8 +47,8 @@ class FallbackLLM(BaseLLM):
 
         try:
             yield from run(self.primary)
-        except Exception as e:
-            if DEBUG and DEBUG_FALLBACK:
-                print(f"\n[Fallback triggered] {self.primary.provider_name} -> {self.fallback.provider_name}")
-                print(f"[Fallback reason] {e}")
-            yield from run(self.fallback)
+            return
+        except Exception:
+            # Never format untrusted exceptions or carry them into the next attempt.
+            pass
+        yield from run(self.fallback)

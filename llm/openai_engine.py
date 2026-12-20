@@ -26,9 +26,18 @@ class OpenAIEngine(BaseLLM):
         if not OPENAI_API_KEY:
             raise EnvironmentError("OPENAI_API_KEY is not defined.")
 
-        from openai import OpenAI
-
-        self.client = OpenAI(api_key=OPENAI_API_KEY)
+        # Keep legacy error categories without retaining SDK exceptions.
+        try:
+            from openai import OpenAI
+            self.client = OpenAI(api_key=OPENAI_API_KEY)
+        except Exception as exc:
+            categories = (ValueError, ImportError, TimeoutError, ConnectionError, PermissionError,
+                          InterruptedError, OSError, TypeError, RuntimeError)
+            category = next((cls for cls in categories if isinstance(exc, cls)), RuntimeError)
+        else:
+            category = None
+        if category is not None:
+            raise category("Unable to initialize openai client")
         self.model_id = model
         self.base_instruction = system_instruction
         self.history = [
@@ -125,10 +134,11 @@ class OpenAIEngine(BaseLLM):
 
             self.history.append({"role": "assistant", "content": full_response})
 
-        except Exception as e:
-            if self.model_id == OPENAI_LUNA_MODEL:
-                raise RuntimeError("openai failed: text generation failed") from None
-            raise RuntimeError(f"{self.provider_name} failed: {e}") from e
+        except Exception:
+            pass
+        else:
+            return
+        raise RuntimeError("openai failed: text generation failed")
 
 
 # Original dispatch targets for the facade's pre-send capability check.
