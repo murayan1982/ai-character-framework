@@ -48,11 +48,12 @@ class OpenAIEngine(BaseLLM):
             {"role": "system", "content": self.base_instruction}
         ]
 
-    def _open_raw_stream(self, text, active):
-        from copy import deepcopy
+    def _open_raw_stream(self, text, active, snapshot):
+        from framework._raw_text_history import _messages, _restoring
 
-        messages = deepcopy(self.history)
-        messages.append({"role": "user", "content": text})
+        instruction = getattr(self, "base_instruction", None)
+        with _restoring(snapshot, instruction):
+            messages = _messages(snapshot, instruction, text)
         if not active():
             return ()
 

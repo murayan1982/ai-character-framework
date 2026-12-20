@@ -437,9 +437,24 @@ class RawTests(unittest.TestCase):
         self.send.return_value = chunks("openai", ["ok"])
         self.assertEqual(s.ask("q"), "ok")
         sent = self.send.call_args.kwargs["messages"]
-        sent[1]["content"][0]["text"] = "changed"
+        system = {"role": "system", "content": "system"}
+        first = {"role": "user", "content": "q"}
+        answer = {"role": "assistant", "content": "ok"}
+        self.assertEqual(sent, [system, first])
+        self.assertEqual(s.ask("again"), "ok")
+        restored = self.send.call_args.kwargs["messages"]
+        second = {"role": "user", "content": "again"}
+        self.assertEqual(restored, [system, first, answer, second])
+        restored[1]["content"] = "changed"
+        restored.clear()
+        self.assertEqual(sent, [system, first])
+        self.assertEqual(s.ask("q"), "ok")
+        self.assertEqual(self.send.call_args.kwargs["messages"],
+                         [system, first, answer, second, answer, first])
+        self.assertEqual(self.send.call_count, 3)
         self.assertEqual(s._llm.history[1]["content"][0]["text"], "before")
         self.assertEqual(len(s._llm.history), 2)
+        self.assertEqual(s._llm.history[0], system)
 
     def test_09_events(self):
         r = self.run_one(chunks("openai", ["x", BODY]))
@@ -550,6 +565,11 @@ class RawTests(unittest.TestCase):
                                  [chat("lost"), TimeoutError()], [chat("y", "stop")]]
         results = [s.ask_result("q") for _ in range(3)]
         self.assertEqual([r.text for r in results], ["x", None, "y"])
+        system = {"role": "system", "content": "system"}
+        user = {"role": "user", "content": "q"}
+        restored = [system, user, {"role": "assistant", "content": "x"}, user]
+        self.assertEqual([call.kwargs["messages"] for call in self.send.call_args_list],
+                         [[system, user], restored, restored])
         self.assertEqual([r.usage for r in results], [TextChatUsage(None, None, 1), None, None])
         self.assertEqual(len({r.turn_id for r in self.requests}), 3)
         self.assertEqual(len({r.generation_id for r in self.requests}), 3)
@@ -626,10 +646,14 @@ class RawTests(unittest.TestCase):
         self.send.assert_not_called()
 
     def test_12_route(self):
-        s = self.session(None)
-        self.denied(s)
+        with self.assertRaises(facade.FacadeProviderError):
+            self.session(None)
+        self.create.assert_not_called()
+        route = framework.create_text_chat_session()
         direct = self.session()
-        direct._llm = s._llm
+        for engine in (route._llm, direct._llm):
+            self.denied(facade.TextChatSession(engine, route.info, settings=direct._settings))
+        direct._llm = route._llm
         self.denied(direct)
 
     def test_12_legacy_engine(self):

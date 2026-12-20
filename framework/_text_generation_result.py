@@ -439,7 +439,7 @@ class _RawRequest(_GenerationRequestContext):
                 self.cancellation = reason
             self.release()
 
-    def execute(self, engine, hook, text, classify):
+    def execute(self, engine, hook, text, classify, snapshot):
         with self._lock:
             if self._released or self._count:
                 return _RawCompletion(None, False, True, False, self.cancellation, None)
@@ -451,7 +451,7 @@ class _RawRequest(_GenerationRequestContext):
         incomplete = True
         try:
             if attempt.accepting():
-                source = hook(engine, text, attempt.accepting)
+                source = hook(engine, text, attempt.accepting, snapshot)
                 iterator = iter(source)
                 while attempt.accepting():
                     try:

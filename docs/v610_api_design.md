@@ -2,6 +2,8 @@
 
 2026-12-16 ｜ Phase 2 受入版・ACCEPTED ｜ [要件](v610_requirements.md)・[工程](v610_roadmap.md)・[受入台帳](v610_tasklist.md)
 
+> 2026-12-20 ｜ FW-610-6a-DESIGN-REVISION（方針B）。rawの経路選択と切替については本改訂が旧2b・2fのD3に優先する。履歴隔離、確定順、本文保護、情報保護は維持する。
+
 対象は [main 4b1856c](https://github.com/murayan1982/ai-character-framework/tree/4b1856cbc614226cbfef046f892282f5b5e57871)。Phase 1で承認した25要件を具体化する。第5稿の修正を含むD1〜D7を承認済み。2fの具体的な条件を優先する。実装は未承認。
 
 ## 2a・2g ｜ 呼び出しと解決順（D1、D7）
@@ -9,7 +11,7 @@
 現行 factory の preset、character_name、provider、model は順序・既定値とも維持。キーワード専用 project_root の後に max_output_tokens（int または None、既定None）、response_mode（character または raw、既定character）を追加。既存の戻り型と TextChatSessionInfo は維持する。
 
 1. 新規引数の型と値を検証。boolを含む整数以外、0以下、未知モード、明示したモードのNoneは FacadeConfigError。上限のNoneは省略と同じ。明示指定の有無を保持する。
-2. 既存のpresetと文字設定を解決。provider省略時は従来どおりmodelを使わずchatルートを解決。providerだけなら別名を正規化し、最初の該当エントリ全体を選ぶ。モデル明示時は入力名を保存し、他モデルへ自動移行しない。
+2. 既存のpresetと文字設定を解決。characterのprovider省略時は従来どおりmodelを使わずchatルートを解決。rawでprovider省略・None・modelのみなど直接指定にならない場合は、既定ルートを使用せずFacadeProviderErrorで拒否する。両候補がraw対応でもSDK・Engine生成、要求登録、開始通知、送信は各0回。providerだけなら別名を正規化し、最初の該当エントリ全体を選ぶ。モデル明示時は入力名を保存し、他モデルへ自動移行しない。
 3. SDKを生成する前に全候補を検証。明示上限の非対応・既知範囲超過は FacadeProviderError。未知モデルでcharacterかつ上限省略なら既存経路を維持。rawは終端を取得できる確認済み経路に限定する。引数の切下げ・再送による互換化は禁止。
 4. 不変の設定をセッション内の候補ごとに渡す。LLM_CATALOGや共有定数を書き換えない。明示1,000と省略の数値は一致するが、能力検証は明示時のみ追加する。
 
@@ -19,7 +21,7 @@
 | gemini_fast | max_output_tokens、再構築時も同値 | 65,536と65,537 |
 | grok_fast / grok_reasoning | 同じgrok-4.3にnone / lowを個別指定。max_completion_tokens | FW暫定128,000と128,001 |
 | grok-4.3を明示 | 推論設定は省略しサービス既定を使用。二つの役割から逆引きしない | カタログ順を変えても明示時の送信内容が同じ |
-| 既定chat | Gemini → Grok。両方に同じ数値を渡す | 65,537では両方とも送信0回 |
+| characterの既定chat | Gemini → Grok。両方に同じ数値を渡す | 65,537では両方とも送信0回 |
 
 モデルごとに上限の意味は異なる。Grokの数値はFWの初期対応範囲。既定chatで有効な値を制限するため、暫定値の判断は2fに記録。プロバイダーの料金、推論分、フォールバックの追加費用は合算しない。料金の実測比較は未実施。単価と移行時の差は配布前に8dで確認する。
 
@@ -29,8 +31,8 @@
 
 - 既存BaseLLMに必須の抽象メソッドを増やさない。既存の本文・感情の組を維持。対応エンジンには任意の内部経路を設け、タグ除去前の本文、終了情報、使用量を別々に渡す。既存Fakeはcharacterでunknown / Noneに退避。rawで非対応なら送信前に拒否する。
 - 各要求の世代番号と試行番号を照合する。別セッションは独立。同じrawセッションの重複実行は先行要求を維持し、後発だけinvalid_request。resetで世代を進め、旧世代の本文・使用量・履歴を破棄する。
-- rawでは最初の非空文字列（空白を含む）を受けた時点で切替不可。本文の公開前でも同じ。接続確立前と識別できる一時障害に限り既定ルートの次候補へ1回切替可能。認証失敗、拒否、制限到達、未知の終了、取消、close、形式不正では切り替えない。直接指定は常に1候補。SDK内部再試行は別計数。
-- rawの履歴は確定済みのユーザー入力と応答だけを保持。試行時にはその複製を使用する。OpenAI互換のhistoryへの追記は試行内に限定。Geminiは試行用チャットを確定済み履歴から組み直し、気分要約を実行しない。候補間でSDK固有オブジェクトを共有しない。履歴を忠実に再構築できない場合は切替を止め、失敗を返す。
+- rawは対応する直接指定1候補に限定し、1要求のFW生成試行は0〜1回。接続前の一時障害、受信前の失敗、空白を含む部分受信、拒否、終了情報・usageのみ、送信状態不明、取消、解放失敗を含む全経路でFWの同一候補への自動再送と別候補への切替は0回。retryableは自動送信の許可を意味しない。SDK内部再試行は別計数とし、HTTP回数・課金回数の上限は保証しない。
+- rawの履歴は確定済みのユーザー入力と応答だけを保持。試行時にはその複製を使用する。OpenAI互換のhistoryへの追記は試行内に限定。Geminiは試行用チャットを確定済み履歴から組み直し、気分要約を実行しない。試行間でSDK固有の履歴オブジェクトを共有しない。履歴を忠実に再構築できない場合は生成前に失敗を返す。
 - 受信中は本文を2fの上限付きバッファに保持。正常終了候補を受けても末尾のusageまで消費し、自然終端と理由の整合を確認。生のSDKチャンクは保存しない。バッファは本文量に比例し、初回表示は終端後となる。トークン数はバイト数を保証しない。保護上限は末尾の2f案を参照。
 
 ### 確定と通知
@@ -72,7 +74,7 @@ close・取消を先に判定。明示された安全フィルター、拒否は
 |---|---|
 | T610-01〜06、21〜23 | 設定解決、各上限の境界、送信件数、固定SDKと偽transportによる送信JSON。実鍵不要で外部送信を遮断 |
 | T610-07〜11 | stop後のusageのみ、拒否とstopの併存、切断、理由矛盾、空choices、欠損と0。3入口の戻り値と通知数を突合 |
-| T610-12〜16 | 全文字境界の分割、空白のみの初回チャンク後の例外、初回受信前の一時障害、履歴の再構築失敗、11ターン目の内部要求数 |
+| T610-12〜16 | 全文字境界の分割、空白のみの初回チャンク後の例外、初回受信前の一時障害でもFW再送0回、rawの既定ルート拒否、履歴の再構築失敗、11ターン目の内部要求数 |
 | T610-17〜19 | 同期点を設けて確定直前・直後にclose／reset／interrupt。旧世代の結果、本文、イベント、秘密の流出を検出 |
 | T610-20、24〜25 | 旧6引数の構築、asdict差分、SDKなしimport、旧Fake、DRCのask、DesktopMinaの既定解決、VoiceMysteryの生成ロール分離 |
 
@@ -86,7 +88,7 @@ close・取消を先に判定。明示された安全フィルター、拒否は
 |---|---|---|
 | D1 | 条件付き採用。Grokの128,000をFWの暫定対応上限に限定。上限未指定の既存characterでは未知モデルも維持 | 03、05、21 |
 | D2 | 修正。rawは終端確認後に1回返す。本文量の独立した上限と異常終了時の後処理を追加 | 08、11〜14、17 |
-| D3 | 修正。既存FallbackLLMの例外全捕捉をrawで使わない。許可した障害だけを切替対象とする | 15、19 |
+| D3 | 修正。方針B。rawは直接指定のみ。FallbackLLMを使用せず、FWの自動再送・切替を常に禁止する | 15、19 |
 | D4 | 修正。TextChatUsageは結果モジュールで公開し、ルート127名は固定。中断の既定値を訂正 | 09、20 |
 | D5 | 修正。確定・通知・解放を分け、通知中の取消と履歴再構築の失敗を定義 | 15、17、18 |
 | D6 | 候補維持。既存の厳密な直列化利用者への移行注記と旧版回帰の分離が必要 | 20、24、25 |
@@ -97,8 +99,8 @@ close・取消を先に判定。明示された安全フィルター、拒否は
 1. **ルート公開名と旧試験**。[public_api.py 256行](https://github.com/murayan1982/ai-character-framework/blob/4b1856cbc614226cbfef046f892282f5b5e57871/framework/public_api.py#L256) は127件以外で例外を送出。[既存テスト95・325行](https://github.com/murayan1982/ai-character-framework/blob/4b1856cbc614226cbfef046f892282f5b5e57871/tests/test_aggregate_conformance.py#L95) は公開名数と旧検証器の828件定数を固定する。T610-20は旧127名の集合と順序、ルートに新しい型がないこと、結果モジュールの型取得、asdictの8項目、旧6項目の抽出結果を確認。旧aggregateは旧基点だけで実行し、新規試験を含む版の件数には流用しない。
 2. **完了通知中の再入**。[facade.py 700〜745行](https://github.com/murayan1982/ai-character-framework/blob/4b1856cbc614226cbfef046f892282f5b5e57871/framework/facade.py#L700) はcontextの存在で中断を受け付け、closeも同じcontextを参照する。rawでは処理中、確定済み通知中、解放済みを区別。確定済みのcontextは通知用に残しても中断対象にせずNO_ACTIVE_TURN。閉鎖後はALREADY_CLOSED。次要求は解放まで拒否。未確定時にresetなら旧世代を取消し、確定後のresetなら履歴を消して後続の旧通知を打ち切る。結果は巻き戻さない。
 3. **通知の順序**。候補一覧を複製した後でも各通知・各購読者の開始直前に世代と閉鎖を確認。通知開始の登録とcloseを同じロックで直列化し、実行はロック外。開始済みの呼出しは完走可。close自身の通知を除き新規通知を停止する。成功確定後の最初のdelta内でcloseしても、結果は成功で後続の完了通知は0件。legacy通知にも適用。T610-17は2購読者で再入を再現し、close、reset、interruptを個別に検査する。
-4. **試行の独立と情報保護**。[fallback_llm.py 24〜29行](https://github.com/murayan1982/ai-character-framework/blob/4b1856cbc614226cbfef046f892282f5b5e57871/llm/fallback_llm.py#L24) は例外文をデバッグ出力し得る。rawは接続確立前の一時障害と識別できる場合だけ切替可能。本文がなくても、拒否・終端情報・usageを観測済み、または送信済みか不明なら切替禁止。例外文字列で分類しない。既存経路を含め診断出力は安全な分類値に限定。T610-19は標準出力・標準エラー・ログも検査する。
-5. **履歴と解放**。[openai_engine.py 35行](https://github.com/murayan1982/ai-character-framework/blob/4b1856cbc614226cbfef046f892282f5b5e57871/llm/openai_engine.py#L35) では応答前にユーザー入力が履歴へ入る。rawの再試行では確定履歴の複製から再構築し、復元不能なら追加送信0件、failed / error / unsupported_capability。中断・例外・上限超過時もfinally相当で試行を解放。SDKに取消機能がない場合は論理取消とし、即時通信停止や課金停止は保証しない。
+4. **試行の独立と情報保護**。[fallback_llm.py 24〜29行](https://github.com/murayan1982/ai-character-framework/blob/4b1856cbc614226cbfef046f892282f5b5e57871/llm/fallback_llm.py#L24) は例外文をデバッグ出力し得る。rawの自動切替は一律禁止。HTTPの最終例外や原因の一致から要求全体の未送信を推定しない。例外文字列で分類しない。既存経路を含め診断出力は安全な分類値に限定。T610-19は標準出力・標準エラー・ログも検査する。
+5. **履歴と解放**。[openai_engine.py 35行](https://github.com/murayan1982/ai-character-framework/blob/4b1856cbc614226cbfef046f892282f5b5e57871/llm/openai_engine.py#L35) では応答前にユーザー入力が履歴へ入る。rawの各新規要求では確定履歴の複製から再構築し、復元不能なら追加送信0件、failed / error / unsupported_capability。中断・例外・上限超過時もfinally相当で試行を解放。SDKに取消機能がない場合は論理取消とし、即時通信停止や課金停止は保証しない。
 6. **中断結果**。[text_chat_result.py 123行以降](https://github.com/murayan1982/ai-character-framework/blob/4b1856cbc614226cbfef046f892282f5b5e57871/framework/text_chat_result.py#L123) は既にrequest_cancelled、retryable=True。既存生成関数の既定を変更せず、rawの中断結果だけは既存の値型を直接構築してretryable=False。拒否とフィルターは専用のoutcomeを使い、成功判定はis_completedに限定する。
 
 ### 保留本文の保護と追加境界試験

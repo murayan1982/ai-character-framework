@@ -22,6 +22,7 @@ from framework._text_generation_result import (
     _GenerationRequestContext,
     _RawRequest,
 )
+from framework._raw_text_history import _RestoreError, _valid_text
 from framework._text_result_policy import _public_observation, _raw_result
 from framework.lifecycle import RealtimePhase, TurnOutcome
 from framework.realtime import (
@@ -162,6 +163,8 @@ class TextChatSession:
         self._realtime_event_callbacks: list[Callable[[RealtimeEvent], None]] = []
         self._realtime_event_lock = RLock()
         self._generation_requests: set[_GenerationRequestContext] = set()
+        self._raw_history: tuple[tuple[str, str], ...] = ()
+        self._raw_epoch = 0
         self._active_realtime_turn_context: _TextChatRealtimeTurnContext | None = None
         self._fw_public_closed = False
         self._last_close_result: SessionCloseResult | None = None
@@ -735,6 +738,8 @@ class TextChatSession:
                 self._set_state("idle")
 
     def _release_generation_requests(self):
+        self._raw_history = ()
+        self._raw_epoch += 1
         for request in self._generation_requests:
             if isinstance(request, _RawRequest):
                 request.cancel("close" if self.is_closed else "reset")
@@ -920,6 +925,14 @@ def _raw_text(result):
     raise FacadeProviderError(_TEXT_CHAT_SAFE_MESSAGES.get(code, "Text chat request failed."))
 
 
+def _classify_raw_exception(exc):
+    if isinstance(exc, _RestoreError):
+        return PublicErrorClassification(
+            "unsupported_capability", _TEXT_CHAT_SAFE_MESSAGES["unsupported_capability"]
+        )
+    return _classify_text_chat_exception(exc)
+
+
 def _raw_turn(session, text):
     from .text_chat_result import TextChatResult
 
@@ -940,8 +953,15 @@ def _raw_turn(session, text):
             return _raw_result(None, body=None, body_received=False, closed=True)
         if session._active_realtime_turn_context is not None:
             return TextChatResult.failed(public_error_code="invalid_request", finish_reason="error")
+        if not _valid_text(text):
+            return TextChatResult.failed(
+                public_error_code="invalid_request", finish_reason="error",
+                safe_message=_TEXT_CHAT_SAFE_MESSAGES["invalid_request"],
+            )
         context = session._new_realtime_turn_context(text)
         request = _RawRequest(context)
+        snapshot = session._raw_history
+        epoch = session._raw_epoch
         session._generation_requests.add(request)
         session._active_realtime_turn_context = context
         session._interrupt_requested = False
@@ -963,13 +983,22 @@ def _raw_turn(session, text):
             if not request.cancellation:
                 session._emit_legacy_event_from_realtime_event(started, context=context)
 
-        done = request.execute(session._llm, hook, text, _classify_text_chat_exception)
-        result = _raw_result(
-            done.attempt, body=done.attempt.body if done.attempt else None,
-            body_received=done.body_received, incomplete=done.incomplete,
-            failure=done.failure, closed=session.is_closed or done.cancellation == "close",
-            interrupted=done.cancellation == "interrupt", reset=done.cancellation == "reset",
-        )
+        done = request.execute(session._llm, hook, text, _classify_raw_exception, snapshot)
+        with session._realtime_event_lock, request._lock:
+            cancellation = request.cancellation or done.cancellation
+            current = (cancellation is None and session._raw_epoch == epoch
+                       and session._raw_history is snapshot
+                       and request in session._generation_requests
+                       and session._active_realtime_turn_context is context)
+            result = _raw_result(
+                done.attempt, body=done.attempt.body if done.attempt else None,
+                body_received=done.body_received, incomplete=done.incomplete or not current,
+                failure=done.failure, closed=session.is_closed or cancellation == "close",
+                interrupted=cancellation == "interrupt", reset=cancellation == "reset",
+            )
+            if result.is_completed:
+                session._raw_history = snapshot + ((text, result.text),)
+        del snapshot
         if not session.is_closed:
             _notify_raw(session, context, result)
         return result
@@ -1323,14 +1352,17 @@ def create_text_chat_session(
             if available, otherwise 'text_chat' is used.
         character_name: Optional character override. When omitted, the character
             configured by the selected preset is used.
-        provider: Optional direct LLM provider override. When omitted, the
-            facade uses the default chat route with fallback.
-        model: Optional model override for the selected provider. Ignored when
-            provider is omitted.
+        provider: Required for raw mode. In character mode, omission selects
+            the default chat route with fallback.
+        model: Defaults to the selected provider's default entry. Character
+            mode ignores this argument when provider is omitted.
         project_root: Optional compatibility root for preset and character
             resources. Provider configuration is not resolved from this path.
         max_output_tokens: Explicit output limit. None keeps the legacy default.
-        response_mode: Explicit limits and raw mode require support on every candidate.
+        response_mode: Explicit limits require support on every candidate.
+            Raw mode requires an enabled direct model (currently disabled)
+            and never automatically retries or switches providers in the
+            framework. SDK retry policies are independent.
     """
     try:
         settings = TextGenerationSettings(
@@ -1345,6 +1377,9 @@ def create_text_chat_session(
         project_root=project_root,
     )
     system_instruction = _build_system_instruction(config)
+    if settings.response_mode == "raw" and not provider:
+        raise FacadeProviderError("Unsupported text generation settings")
+
     # Keep role-specific settings separate from public session metadata.
     effort = None
     if provider and not model:

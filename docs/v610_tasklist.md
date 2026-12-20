@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-20 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 READY / NOT_AUTHORIZED · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-20 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 IN_PROGRESS（1/3） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入28件（Phase 0〜5、66.7%）、未承認14件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入29件（Phase 0〜5と6a、69.0%）、未承認13件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -34,7 +34,7 @@
 | FW-610-4d | TextChatResultと成功判定の統合 | ACCEPTED |
 | FW-610-5a | rawの本文保持と3メソッドの整合 | ACCEPTED |
 | FW-610-5b | Geminiの追加要約抑止 | ACCEPTED |
-| FW-610-6a | 部分受信時の切替禁止と履歴隔離 | NOT_AUTHORIZED |
+| FW-610-6a | rawの直接指定限定・FW自動再送と切替の禁止・履歴隔離 | ACCEPTED |
 | FW-610-6b | interrupt・reset・closeの競合処理 | NOT_AUTHORIZED |
 | FW-610-6c | 公開イベントと安全な例外分類 | NOT_AUTHORIZED |
 | FW-610-7a | 通信禁止のFake総合試験 | NOT_AUTHORIZED |
@@ -51,7 +51,7 @@
 
 ## 受入試験案
 
-全25群とも NOT_RUN。詳細設計2fの追加条件を各試験群に含める。通信禁止のFakeを使用し、3社共通項目は各社形式で実施。raw の期待値は承認済みの詳細設計2fに従う。
+Phase 7の総合試験は全25群とも NOT_RUN。改訂T610-15は6aの範囲でオフライン合格。詳細設計2fの追加条件を各試験群に含める。通信禁止のFakeを使用し、3社共通項目は各社形式で実施。raw の期待値は詳細設計2fと2026-12-20の方針B改訂に従う。経路と切替は改訂後のD3を優先する。
 
 | ID | 条件と期待結果 |
 |---|---|
@@ -59,7 +59,7 @@
 | T610-02 | 明示Noneでも省略時と同じ引数・経路 |
 | T610-03 | 0、負数、bool、文字列、浮動小数、既知超過、不正モードは送信0回 |
 | T610-04 | 対応を模した3社で8,192が正しい引数に一度だけ設定される |
-| T610-05 | 両経路に同値。共通上限65,536と65,537を確認。片方が非対応なら送信前に失敗 |
+| T610-05 | characterの既定chatで両経路に同値。共通上限65,536と65,537を確認。片方が非対応なら送信前に失敗 |
 | T610-06 | 会話1,000と生成8,192を交互・並行に実行し干渉なし |
 | T610-07 | stopと非空本文だけraw成功。空白のみはempty_response |
 | T610-08 | lengthなら閉じたJSONでも失敗。成功本文・完了イベントなし |
@@ -69,7 +69,7 @@
 | T610-12 | [1]を各文字境界で分割しrawの返却内容が一致 |
 | T610-13 | [smile]を含む文字列をrawで保持しcharacterでは従来処理 |
 | T610-14 | 前後空白、改行、日本語を含む非空本文が完全一致 |
-| T610-15 | rawの受信前障害では許可条件下で切替。部分受信後はfallback呼出0回 |
+| T610-15 | rawは直接指定のみ。既定ルートをSDK生成前に拒否。直接指定ではFW生成試行最大1回、受信前後とも自動再送・切替0回。失敗履歴を混入させない |
 | T610-16 | Geminiの11ターン目にrawで要約要求0回、会話は従来どおり |
 | T610-17 | 例外・割り込み・close競合後に二重完了や遅延通知がない |
 | T610-18 | 成功後に失敗・resetを挟み前回の理由、usage、部分履歴が混入しない |
@@ -631,3 +631,46 @@ FW-610-5a・5bは2/2件 ACCEPTED / CLOSED。5a-PREFLIGHTと5a-CORRECTIVE-R1は5a
 同期時の再実行成功をもって全回帰1126/1126 PASS、公開Facade smoke PASS、公開API127件維持、実API送信0件を確定。Phase 5の受入は本文保護・3入口の整合・Gemini追加要約抑止の範囲に限り、公開raw能力はDISABLEDを維持。
 
 Phase 6 READY / NOT_AUTHORIZED。次工程 FW-610-6a READY / NOT_AUTHORIZED（部分受信時の切替禁止と履歴隔離）。タスク表ではNOT_AUTHORIZEDを維持。6a以降の実装、実サービス検証、raw有効化、公開・リリースには別途承認が必要。
+
+### 2026-12-20 ｜ FW-610-6a-DESIGN-REVISION（方針B、設計変更記録）
+
+旧T610-15「rawの受信前障害では許可条件下で切替。部分受信後はfallback呼出0回」の切替許可側は未達（NOT_MET）のまま置き換える。旧条件の合格・免除には数えない。6a-FALLBACK-PREFLIGHTは調査として完了。最終例外と原因の一致だけでは先行するHTTP送信を排除できず、要求全体の未送信証明はNOT_PROVEN。v6.1.0のrawではFW自動切替を提供しない。過去の受入記録中のraw切替予定はこの変更で更新する。
+
+改訂T610-15はNOT_RUN。後続のDIRECT-ONLY検証では次を確認する。
+
+- provider省略、None、modelのみ、既定routeを使用するrawを拒否。両候補の能力を試験限定でraw対応にしてもfactoryはFacadeProviderError、Engine・SDK生成と送信は各0回。直接構築された非対応セッションも生成前に拒否する。
+- 対応3社の直接指定を3入口で検証。providerだけの既定解決と明示モデルを区別する。正常時もFW生成試行は1回、成功履歴は1組だけ。接続前障害、送信不明、空白を含む部分受信、終了・usageのみ、取消、解放失敗でもFW再送・切替は0回。SDK内部試行は別計数。
+- 非成功時は本文を公開せず、失敗した入力・応答を次要求へ持ち越さない。履歴復元不能時は生成送信0回。reset・closeによる履歴消去を維持。T610-05のcharacter既定経路とT610-18の隔離を回帰確認する。
+
+本記録による受入件数・実装状態の変更なし。HISTORYは中間受入済み。FW-610-6a全体の受入、公開rawの有効化は別途判断する。
+
+### 2026-12-20 ｜ FW-610-6a ACCEPTED / CLOSED
+
+基点 `9d22fea9b1749ebc7e0ab43bf790998b8a730f09`。PREFLIGHT、HISTORY、FALLBACK-PREFLIGHT、DESIGN-REVISION、DIRECT-ONLYを6aの内訳として受け入れた。独立したタスクは追加しない。
+
+- 方針Bを採用。旧T610-15の切替許可側はNOT_MET、要求全体の未送信証明はNOT_PROVENのまま。FALLBACK-PREFLIGHTの受入は調査結果に限る。v6.1.0のraw自動切替は対象外。
+- FR-610-10・改訂T610-15は6aのオフライン範囲でPASS。試験限定で両候補をraw対応にしてもprovider省略・None・空文字・modelのみ等をSDK生成前に拒否。修正前に再現した10条件すべてで修正後のEngine・SDK生成0。直接指定3社・3入口でFW生成試行は要求ごとに最大1回。受信前後を問わずFW自動再送・候補切替0。characterの既定経路は維持。
+- 確定済み履歴だけを試行ごとに復元し、成功結果と履歴を同じ排他区間で確定。失敗・取消時に部分履歴を混入させず、復元不能時は生成前に拒否。T610-05・18は既定経路の回帰と履歴隔離の範囲で確認。
+- Windowsの通信遮断下で既存1,126件＋HISTORY 26件＋DIRECT-ONLY 9件＝全回帰1,161/1,161 PASS。失敗・エラー・skip各0。公開Facade smoke PASS、live確認は意図的SKIP、実API送信0。固定SDKでの履歴復元はHISTORY工程の合成検証結果。
+- ChatGPT Web独立レビューではDIRECT-ONLY候補の抽出試験245/245 PASS、修正前の10条件も再現。補助的なimport設定を使用し、Windows全回帰と正式なルートimport確認はWindows側の記録に基づく。
+- 公開名127件、TextChatResult 8項目・旧6位置引数、TextChatSessionInfo 18項目を維持。公開raw能力はDISABLED。実サービス、SDK内部HTTP回数、課金・物理解放、完全な競合制御、公開通知・例外分類の最終統合、Phase 7総合試験は今回の受入範囲外。
+
+レビュー済み13件のLF正規化SHA-256（台帳自身を除く）
+
+```text
+85eb6ac26cd1764bb350c75ba47e810a2fbfafcad7caa3dd7c18ca17d8cce16d  docs/v610_api_design.md
+5067e0993803d09da77a0f933fba86b5f9b78a33b1781ca308f273873b65d43f  docs/v610_requirements.md
+3f5f633318adba9b69601550dd676c55c1549d263fc3599ebe115349307c4e8d  docs/v610_roadmap.md
+c7fd1dadbd8c74d6d5d66b9b3277ef1cc6a1414281cc18967dcae285bcc7da2f  framework/_raw_text_history.py
+60c0bbc4232c3070eaecfb79ba03e89465c60aaabc8e482faefd44be216cf991  framework/_text_generation_result.py
+bf9432b3014ee829ef74ea723d9846a7b3de74b38f010e434e864916fb2f2b3f  framework/facade.py
+a4cd93a0a89fc28da0572bf1c8f8a6e5fc2a652c7e62870fe6e89db48c0f97ca  llm/gemini_engine.py
+bc0bce117646990ef4a01e899ff6611bb4485177e4829421dd4ad6ae0650e5f8  llm/grok_engine.py
+c8f22b6a0395fc4b9b64958c63a1e1ef464794e15d53021680a47036a953fc63  llm/openai_engine.py
+55389dc04bb611639ac07d4722bcba8e21e45bc1fb844941f4b313c5dc1ecaa7  tests/test_gemini_raw_no_summary.py
+2c64ca59a94b12c86a715a33908385e406fb929dc5695063084ac8e40edf06b3  tests/test_raw_direct_only.py
+94bc4ab45761ba6ab39f421437d2c633423c2dc8a34e5fe23f62efd5f574966b  tests/test_raw_text_generation.py
+f677abb5d51c7cf325c5898ad235b80b192da8edebea12ca3484b7e007a5a393  tests/test_raw_text_history.py
+```
+
+正式受入29/42件（69.0%）、未承認13件。Phase 6 IN_PROGRESS（1/3）。次工程FW-610-6bはREADY / NOT_AUTHORIZED。6b・6cの実装、公開raw有効化、実API送信、リリース・配布には別途承認が必要。

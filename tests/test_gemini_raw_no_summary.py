@@ -67,14 +67,37 @@ class Stream:
         self.lifecycle.append("close")
 
 
+OMITTED = object()
+
+
+class Content:
+    def __init__(self, *, role, parts):
+        self.role = role
+        self.parts = parts
+
+
+class Part:
+    def __init__(self, *, text):
+        self.text = text
+
+
 class Chat:
     def __init__(self, client, identity):
         self.client = client
         self.identity = identity
         self.streams = []
+        self.reads = 0
+
+    def get_history(self, *, curated):
+        if curated is not True or self.history is OMITTED:
+            self.client.owner.trap()
+        self.reads += 1
+        return self.history
 
     def send_message_stream(self, text):
         client = self.client
+        self.restored = (None if self.history is OMITTED else
+                         [(item.role, [part.text for part in item.parts]) for item in self.history])
         client.events.append(("generate", self.identity, text))
         client.owner.serial += 1
         failure = client.failure
@@ -108,8 +131,11 @@ class Client:
         self.summaries = 0
         self.failure = None
 
-    def create(self, *, model, config):
+    def create(self, *, model, config, history=OMITTED):
         chat = Chat(self, len(self.created))
+        chat.history = history
+        if (not self.raw or not self.created) and history is not OMITTED:
+            self.owner.trap()
         self.created.append(chat)
         self.events.append(("create", chat.identity, model, dict(config)))
         return chat
@@ -125,7 +151,7 @@ class GeminiSummaryTests(unittest.TestCase):
                           (socket.socket, "connect_ex"), (socket.socket, "sendto")):
             self.enterContext(patch.object(obj, name, self.trap))
         self.sdk = Mock(side_effect=self.new_client)
-        genai = SimpleNamespace(Client=self.sdk)
+        genai = SimpleNamespace(Client=self.sdk, types=SimpleNamespace(Content=Content, Part=Part))
         self.enterContext(patch.dict(sys.modules, {
             "google": SimpleNamespace(genai=genai),
             "google.genai": genai,
@@ -164,6 +190,7 @@ class GeminiSummaryTests(unittest.TestCase):
         engine = session._llm
         self.assertIsInstance(engine, GeminiEngine)
         client = self.clients[-1]
+        client.pairs = []
         self.assertIs(engine.client, client)
         client.config = dict(system_instruction="demo", temperature=LLM_TEMPERATURE,
                              max_output_tokens=limit)
@@ -206,6 +233,17 @@ class GeminiSummaryTests(unittest.TestCase):
         self.assertEqual(client.summaries, 0)
         self.assertIs(engine.chat, original)
         self.assertEqual(original.streams, [])
+        self.assertIs(original.history, OMITTED)
+        trial = client.created[identity]
+        expected = [(role, [value]) for pair in client.pairs
+                    for role, value in zip(("user", "model"), pair)]
+        self.assertEqual(trial.restored, expected or None)
+        self.assertEqual(trial.reads, int(bool(expected)))
+        if expected:
+            self.assertTrue(all(trial.history is not prior.history
+                                for prior in client.created[:identity]))
+        if not failure:
+            client.pairs.append((text, body))
         self.assertEqual((engine.turn_count, engine.current_mood), state)
         streams = client.created[identity].streams
         if failure == "send":
@@ -251,6 +289,7 @@ class GeminiSummaryTests(unittest.TestCase):
             with self.subTest(turn=turn):
                 if turn == 12:
                     session.reset()
+                    client.pairs.clear()
                     client.expected.append(("create", 12, MODEL, client.config))
                     self.assertEqual(client.events, client.expected)
                     self.assertIs(engine.chat, client.created[12])
