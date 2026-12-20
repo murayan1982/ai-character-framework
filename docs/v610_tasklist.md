@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-20 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-20 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 READY / NOT_AUTHORIZED · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入27件（Phase 0〜4と5a、64.3%）、未承認15件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入28件（Phase 0〜5、66.7%）、未承認14件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -33,7 +33,7 @@
 | FW-610-4c | usageの個別欠損処理 | ACCEPTED |
 | FW-610-4d | TextChatResultと成功判定の統合 | ACCEPTED |
 | FW-610-5a | rawの本文保持と3メソッドの整合 | ACCEPTED |
-| FW-610-5b | Geminiの追加要約抑止 | NOT_AUTHORIZED |
+| FW-610-5b | Geminiの追加要約抑止 | ACCEPTED |
 | FW-610-6a | 部分受信時の切替禁止と履歴隔離 | NOT_AUTHORIZED |
 | FW-610-6b | interrupt・reset・closeの競合処理 | NOT_AUTHORIZED |
 | FW-610-6c | 公開イベントと安全な例外分類 | NOT_AUTHORIZED |
@@ -577,3 +577,57 @@ T610-07〜14、T610-18〜20等のうち、内部raw単一試行・本文保護�
 - 旧v5.1 smokeの既存不整合候補は未修正・未実行。API版同期、リリース、配布、移行文書は後続。
 
 Phase 5 IN_PROGRESS（1/2件）。正式受入27/42件（64.3%）、未承認15件、重複タスクID0件。次工程 FW-610-5b READY / NOT_AUTHORIZED（Geminiの追加要約抑止）。
+
+### FW-610-5b ｜ Geminiの追加要約抑止
+
+2026-12-20 ｜ FW-610-5b ACCEPTED / CLOSED ｜ 基点 `762951669229b112cc70d4b21d4fa6c8afbc814a`
+
+5bの実装は試験追加のみ（A1/M0/D0）。本番コードの変更なし。実装時と独立レビュー時に基点の保護対象10/10件が一致。同期時の編集は台帳のみで、残る9参照とレビュー済み試験は不変。
+
+| レビュー済みファイル | SHA-256（LF正規化） |
+|---|---|
+| tests/test_gemini_raw_no_summary.py | 87d9da37d51f1cc45399fb28ec66bdab48fae0527bf0d707649433f0b979094c |
+
+レビューZIP（7,248 bytes）のSHA-256は `17ab01fbd490197bc9d93146608775714cee1357e5b29766d454d46676771e08`。WindowsとChatGPT WebでZIP・試験のハッシュ一致、5/5エントリー整合性PASS。Windowsで収録試験と作業ツリーのバイナリ一致も確認。
+
+#### 受入内容
+
+FR-610-11 / T610-16のうち、FW内部のraw追加要約抑止と従来characterとの互換性をオフラインで確認。実Facade・実GeminiEngineと通信禁止のFake SDK、偽資格情報を使用。raw試験時だけ既知モデルの能力を差し替え、5aで分離した `GeminiEngine._open_raw_stream` をそのまま使用した。
+
+| 検証系列 | chat作成 | 生成 | 関係性要約 |
+|---|---:|---:|---:|
+| rawのask_result、ask、ask_stream（各入口で同一セッション21要求、各系列） | 22 | 21 | 0 |
+| rawのcounter 10/20と非Normal mood（3入口計6系列、各系列） | 2 | 1 | 0 |
+| rawのreset前後各11要求 | 24 | 22 | 0 |
+| rawの送信時・部分受信後の例外と次の新規要求（各系列） | 3 | 2 | 0 |
+| rawの独立2セッション交互実行（各11要求、合計） | 24 | 22 | 0 |
+| characterの通常会話21要求 | 3 | 21 | 2 |
+| characterの11番目の要約失敗 | 2 | 11 | 1 |
+| 本番能力での公開raw拒否（通常・preview各モデル） | 0 | 0 | 0 |
+
+- raw連続要求では初期chat 1件と試行chat 21件を分離。11・21番目を含む全要求で本文を無加工で保持し、設定を維持。ask_streamは自然終端・解放後に全文を1回だけ返し、ask_resultは終了理由と末尾usageを保持。
+- counterとmoodに既存値を設定しても元chat・counter・moodは不変で、入力に気分prefixなし。resetは生成・要約を伴わず元chatを再作成し、設定と要求の分離を維持。
+- 両例外とも自動再送なし。失敗時は本文を返さず、既存の安全判定と取得済みストリームの解放を維持。呼び出し側が明示した次の要求は成功。出力上限8192と65536の交互実行でも設定・本文・usage・元chat・counter・moodは相互に干渉しない。
+- characterは11・21番目の生成直前だけ旧chatに要約を要求してchatを再作成（SDK送信計23回）。counterは10→1に戻り、気分prefix、感情タグ処理、モデルとconfigを維持。要約失敗時もNormalで再作成し通常生成を継続。
+- 本番の公開raw能力はDISABLED。不対応時はSDK client初期化前に拒否。
+
+#### 検証記録
+
+- Windows提出記録 ｜ 編集前1116/1116、新規10/10、編集後1126/1126 PASS（4a 32、4b 24、4c 18、4d 51、5a 70を含む）。failure/error/skip各0。公開Facade smoke PASS、live LLM checkは意図的SKIP、実API送信0件。
+- ChatGPT Web独立レビュー ｜ 指定10メソッド、UTF-8、末尾改行、末尾空白なしを確認。通信禁止環境で基点から抽出したモジュールと収録試験を使用し、抽出回帰199/199 PASS（前回189＋新規10）。5bの10メソッドを呼出回数記録付きで再実行し、全系列で表の期待値と一致。実API送信0件。
+- Web追加独立検証 ｜ characterの21番目の要約失敗時の非Normal→Normal復帰、rawの非Normal mood・counter設定からのreset後生成、rawの3入口混在と11・21番目の失敗後の要求で3/3 PASS。Web内のみで実施し、リポジトリと正式回帰数には追加しない。
+- 完全なルートパッケージや固定SDK環境に依存する6試験、全1126件の回帰、完全な公開Facade smokeはWindowsで検証。Windows提出記録とWeb実ソース静的照合・独立再実行によりAC-5b-01〜10は全件PASS。残存指摘0件、CORRECTIVE不要。同期時の再回帰とハッシュ・Git照合成功をもって確定。
+
+#### 公開契約と受入範囲
+
+公開API127件と順序、TextChatResult 8フィールドと旧6位置引数、TextChatSessionInfo 18項目、FW source 6.0.0、Text Chat API 4.0、SDK・秘密情報の遅延import、既存character処理、モデルカタログ、4a〜4d・5aの契約を維持。
+
+5a以前の受入範囲と受入試験案25群の総合状態を維持。公開raw全体の受入・有効化は対象外。実プロバイダー、SDK内部HTTPリトライ、実usage・課金、実通信終了とSSE [DONE]の識別、履歴確定・復元・再構築、raw固有fallback、ライフサイクル競合、公開イベントと安全な例外分類の最終統合、外部アプリ互換性、API版同期、公開・配布は後続または未検証。
+
+### 2026-12-20 ｜ Phase 5 COMPLETED / ACCEPTED / CLOSED
+
+FW-610-5a・5bは2/2件 ACCEPTED / CLOSED。5a-PREFLIGHTと5a-CORRECTIVE-R1は5aに含み、5a FINDING-01〜03はRESOLVED。Phase 0〜5の正式受入28/42件（66.7%）、未承認14件、重複タスクID0件。
+
+同期時の再実行成功をもって全回帰1126/1126 PASS、公開Facade smoke PASS、公開API127件維持、実API送信0件を確定。Phase 5の受入は本文保護・3入口の整合・Gemini追加要約抑止の範囲に限り、公開raw能力はDISABLEDを維持。
+
+Phase 6 READY / NOT_AUTHORIZED。次工程 FW-610-6a READY / NOT_AUTHORIZED（部分受信時の切替禁止と履歴隔離）。タスク表ではNOT_AUTHORIZEDを維持。6a以降の実装、実サービス検証、raw有効化、公開・リリースには別途承認が必要。
