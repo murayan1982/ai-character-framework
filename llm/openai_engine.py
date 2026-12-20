@@ -48,6 +48,19 @@ class OpenAIEngine(BaseLLM):
             {"role": "system", "content": self.base_instruction}
         ]
 
+    def _open_raw_stream(self, text, active):
+        from copy import deepcopy
+
+        messages = deepcopy(self.history)
+        messages.append({"role": "user", "content": text})
+        if not active():
+            return ()
+
+        return self.client.chat.completions.create(
+            model=self.model_id, messages=messages, stream=True,
+            reasoning_effort="none", max_completion_tokens=self._settings.max_output_tokens,
+        )
+
     def ask_stream(self, text: str) -> Generator[Tuple[str, List[str]], None, None]:
         yield from self._stream_observed(text, None)
 
@@ -115,3 +128,7 @@ class OpenAIEngine(BaseLLM):
             if self.model_id == OPENAI_LUNA_MODEL:
                 raise RuntimeError("openai failed: text generation failed") from None
             raise RuntimeError(f"{self.provider_name} failed: {e}") from e
+
+
+# Original dispatch targets for the facade's pre-send capability check.
+_RAW_DISPATCH = (OpenAIEngine, OpenAIEngine.ask_stream, OpenAIEngine._open_raw_stream)

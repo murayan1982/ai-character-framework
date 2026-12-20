@@ -63,6 +63,23 @@ class GeminiEngine(BaseLLM):
             },
         )
 
+    def _open_raw_stream(self, text, active):
+        chat = self.client.chats.create(
+            model=self.model_id,
+            config={
+                "system_instruction": self.base_instruction,
+                "temperature": LLM_TEMPERATURE,
+                "max_output_tokens": (
+                    self._settings.max_output_tokens
+                    if self._settings is not None
+                    else MAX_TOKENS_NORMAL
+                ),
+            },
+        )
+        if not active():
+            return ()
+        return chat.send_message_stream(text)
+
     def ask_stream(self, text: str) -> Generator[Tuple[str, List[str]], None, None]:
         yield from self._stream_observed(text, None)
 
@@ -129,3 +146,7 @@ class GeminiEngine(BaseLLM):
             self.current_mood = "Normal"
 
         self._start_new_session()
+
+
+# Original dispatch targets for the facade's pre-send capability check.
+_RAW_DISPATCH = (GeminiEngine, GeminiEngine.ask_stream, GeminiEngine._open_raw_stream)

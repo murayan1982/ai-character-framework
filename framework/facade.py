@@ -17,8 +17,12 @@ if TYPE_CHECKING:
 from framework.text_generation_settings import InvalidGenerationSettings, TextGenerationSettings
 from framework.version import TEXT_CHAT_API_VERSION
 from framework.identity import EventSequence, GenerationId, SessionId, TurnId
-from framework._text_generation_result import _GenerationAttemptResult, _GenerationRequestContext
-from framework._text_result_policy import _public_observation
+from framework._text_generation_result import (
+    _GenerationAttemptResult,
+    _GenerationRequestContext,
+    _RawRequest,
+)
+from framework._text_result_policy import _public_observation, _raw_result
 from framework.lifecycle import RealtimePhase, TurnOutcome
 from framework.realtime import (
     RealtimeErrorCode,
@@ -363,6 +367,8 @@ class TextChatSession:
 
     def ask(self, text: str) -> str:
         """Send one text turn and return the full assistant response."""
+        if _raw_requested(self):
+            return _raw_text(_raw_turn(self, text))
         return "".join(self.ask_stream(text))
 
 
@@ -520,6 +526,8 @@ class TextChatSession:
                 public_metadata={"boundary": "text_chat"},
             )
 
+        if _raw_requested(self):
+            return _raw_turn(self, message)
         capture = _ResultCapture()
         try:
             if _uses_standard_text_methods(self):
@@ -568,6 +576,9 @@ class TextChatSession:
 
     def ask_stream(self, text: str) -> Generator[str, None, None]:
         """Send one text turn and yield assistant response chunks."""
+        if _raw_requested(self):
+            yield _raw_text(_raw_turn(self, text))
+            return
         yield from self._character_stream(text, None)
 
     def _character_stream(
@@ -725,7 +736,10 @@ class TextChatSession:
 
     def _release_generation_requests(self):
         for request in self._generation_requests:
-            request.release()
+            if isinstance(request, _RawRequest):
+                request.cancel("close" if self.is_closed else "reset")
+            else:
+                request.release()
         self._generation_requests.clear()
 
     def reset(self) -> None:
@@ -796,6 +810,10 @@ class TextChatSession:
             phase = RealtimePhase.IDLE
         else:
             self._interrupt_requested = True
+            with self._realtime_event_lock:
+                for pending in self._generation_requests:
+                    if isinstance(pending, _RawRequest) and pending.turn_id == context.turn_id:
+                        pending.cancel("interrupt")
             result = InterruptResult(
                 outcome=InterruptOutcome.ACCEPTED,
                 scope=request.scope,
@@ -844,8 +862,178 @@ class TextChatSession:
 
 
 # Keep the original functions even when callers patch the class itself.
+_STANDARD_ASK_RESULT = TextChatSession.ask_result
 _STANDARD_ASK = TextChatSession.ask
 _STANDARD_ASK_STREAM = TextChatSession.ask_stream
+
+
+def _raw_requested(session):
+    # Old unbound calls and legacy fakes may not own session settings.
+    try:
+        settings = object.__getattribute__(session, "_settings")
+    except AttributeError:
+        return False
+    return getattr(settings, "response_mode", None) == "raw"
+
+
+def _raw_hook(session):
+    import sys
+    from llm.factory import (
+        GROK_43_MODEL, LLM_PROVIDER_MODULES, OPENAI_LUNA_MODEL, validate_generation_settings,
+    )
+
+    if (not _uses_standard_text_methods(session) or "ask_result" in vars(session)
+            or vars(TextChatSession).get("ask_result") is not _STANDARD_ASK_RESULT):
+        return None
+    settings, info, engine = session._settings, session.info, session._llm
+    if (type(settings) is not TextGenerationSettings or settings.response_mode != "raw"
+            or type(info) is not TextChatSessionInfo or info.llm_mode != "direct_provider"
+            or info.route_name is not None):
+        return None
+    known = {
+        "openai": (OPENAI_LUNA_MODEL,),
+        "xai": (GROK_43_MODEL,),
+        "google": ("gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview"),
+    }
+    provider, model = info.provider, info.model
+    if type(provider) is not str or type(model) is not str or model not in known.get(provider, ()):
+        return None
+    validate_generation_settings(provider, model, settings=settings)
+    # Check the already loaded implementation, never import a provider to probe it.
+    module, name = LLM_PROVIDER_MODULES[provider]
+    impl = sys.modules.get(module)
+    cls, stream, hook = impl._RAW_DISPATCH
+    if (type(engine) is not cls or getattr(impl, name) is not cls
+            or cls.__getattribute__ is not object.__getattribute__
+            or "ask_stream" in vars(engine) or "_open_raw_stream" in vars(engine)
+            or cls.ask_stream is not stream or cls._open_raw_stream is not hook
+            or engine.provider_name != provider or engine.model_name != model
+            or engine._settings is not settings):
+        return None
+    return hook
+
+
+def _raw_text(result):
+    if result.is_completed:
+        return result.text
+    code = result.public_error_code or "provider_request_failed"
+    raise FacadeProviderError(_TEXT_CHAT_SAFE_MESSAGES.get(code, "Text chat request failed."))
+
+
+def _raw_turn(session, text):
+    from .text_chat_result import TextChatResult
+
+    if object.__getattribute__(session, "_fw_public_closed"):
+        return _raw_result(None, body=None, body_received=False, closed=True)
+    try:
+        hook = _raw_hook(session)
+    except Exception:
+        hook = None
+    if hook is None:
+        return TextChatResult.failed(
+            public_error_code="unsupported_capability", finish_reason="error",
+            safe_message=_TEXT_CHAT_SAFE_MESSAGES["unsupported_capability"],
+        )
+
+    with session._realtime_event_lock:
+        if session.is_closed:
+            return _raw_result(None, body=None, body_received=False, closed=True)
+        if session._active_realtime_turn_context is not None:
+            return TextChatResult.failed(public_error_code="invalid_request", finish_reason="error")
+        context = session._new_realtime_turn_context(text)
+        request = _RawRequest(context)
+        session._generation_requests.add(request)
+        session._active_realtime_turn_context = context
+        session._interrupt_requested = False
+
+    try:
+        session._set_state("responding")
+        if not request.cancellation:
+            session._emit_realtime_event(
+                RealtimeEventType.TURN_STARTED, state=RealtimeState.THINKING,
+                previous_state=RealtimeState.IDLE, phase=RealtimePhase.THINKING,
+                context=context, payload=LifecycleEventPayload(reason="text_chat_started"),
+            )
+        if not request.cancellation:
+            started = session._emit_realtime_event(
+                RealtimeEventType.RESPONSE_STARTED, state=RealtimeState.THINKING,
+                phase=RealtimePhase.THINKING, context=context,
+                payload=ResponseEventPayload(text="", is_final=False),
+            )
+            if not request.cancellation:
+                session._emit_legacy_event_from_realtime_event(started, context=context)
+
+        done = request.execute(session._llm, hook, text, _classify_text_chat_exception)
+        result = _raw_result(
+            done.attempt, body=done.attempt.body if done.attempt else None,
+            body_received=done.body_received, incomplete=done.incomplete,
+            failure=done.failure, closed=session.is_closed or done.cancellation == "close",
+            interrupted=done.cancellation == "interrupt", reset=done.cancellation == "reset",
+        )
+        if not session.is_closed:
+            _notify_raw(session, context, result)
+        return result
+    finally:
+        with session._realtime_event_lock:
+            request.release()
+            session._generation_requests.discard(request)
+            if session._active_realtime_turn_context is context:
+                session._active_realtime_turn_context = None
+        if not session.is_closed:
+            session._set_state("idle")
+
+
+def _notify_raw(session, context, result):
+    emit = session._emit_realtime_event
+    legacy = session._emit_legacy_event_from_realtime_event
+    if result.is_completed:
+        for kind, final in ((RealtimeEventType.RESPONSE_DELTA, False),
+                            (RealtimeEventType.RESPONSE_COMPLETED, True)):
+            if session.is_closed:
+                return
+            event = emit(
+                kind, state=RealtimeState.THINKING, phase=RealtimePhase.THINKING,
+                context=context, payload=ResponseEventPayload(
+                    text=result.text, delta_index=None if final else 0, is_final=final,
+                ),
+            )
+            if not session.is_closed:
+                legacy(event)
+        if not session.is_closed:
+            emit(
+                RealtimeEventType.TURN_COMPLETED, state=RealtimeState.COMPLETED,
+                previous_state=RealtimeState.THINKING, context=context,
+                payload=LifecycleEventPayload(outcome=TurnOutcome.COMPLETED,
+                                              reason="text_chat_completed"),
+            )
+    elif result.is_interrupted:
+        session._set_state("interrupted")
+        emit(
+            RealtimeEventType.TURN_INTERRUPTED, state=RealtimeState.INTERRUPTED,
+            previous_state=RealtimeState.THINKING, context=context,
+            payload=LifecycleEventPayload(outcome=TurnOutcome.INTERRUPTED,
+                                          reason="request_cancelled"),
+            public_error_code=RealtimeErrorCode.INTERRUPTED,
+            safe_message=_TEXT_CHAT_SAFE_MESSAGES["request_cancelled"],
+        )
+    else:
+        session._set_state("error")
+        code = result.public_error_code or "provider_request_failed"
+        classification = PublicErrorClassification(
+            code, _TEXT_CHAT_SAFE_MESSAGES.get(code, "Text chat request failed."),
+            retryable=result.retryable,
+        )
+        rejected = result.outcome in ("rejected", "blocked")
+        event = emit(
+            RealtimeEventType.TURN_FAILED, state=RealtimeState.FAILED,
+            previous_state=RealtimeState.THINKING, context=context,
+            payload=LifecycleEventPayload(outcome=TurnOutcome.FAILED, reason="text_chat_failed"),
+            public_error_code=(RealtimeErrorCode.REJECTED if rejected else
+                               _text_chat_realtime_error_code(classification)),
+            safe_message=classification.safe_message, retryable=result.retryable,
+        )
+        if not session.is_closed:
+            legacy(event, classification=classification)
 
 
 def _uses_standard_text_methods(session: object) -> bool:

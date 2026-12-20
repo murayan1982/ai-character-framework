@@ -1,12 +1,17 @@
 """Request-local stream observations. No SDK objects or public result policy."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from inspect import getattr_static
+from numbers import Number
 from threading import RLock
 from typing import Literal
 
 from ._text_finish_reason import _FinishEvidence, _FinishReason, _scalar
 from ._text_usage import _CHAT_FIELDS, _GEMINI_FIELDS, _TextUsage, _Usage, _normalize_usage
+from ._raw_text_buffer import _InvalidBody, _RawTextBuffer
+from .public_safety import PublicErrorClassification
 from .identity import GenerationId, SessionId, TurnId
 
 
@@ -206,3 +211,283 @@ class _GenerationRequestContext:
             raise
         finally:
             attempt.finish(state)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _RawCompletion:
+    attempt: _GenerationAttemptResult | None
+    body_received: bool
+    incomplete: bool
+    overflow: bool
+    cancellation: str | None
+    failure: PublicErrorClassification | None
+
+
+def _field(obj, name, default=None):
+    """Allow omitted optional fields, but never hide a failing property."""
+    try:
+        return getattr(obj, name)
+    except AttributeError:
+        if getattr_static(obj, name, _MISSING) is _MISSING:
+            return default
+        raise _InvalidBody from None
+    except Exception:
+        raise _InvalidBody from None
+
+
+_MISSING = object()
+
+
+def _require_record(value):
+    # SDK records expose attributes. Scalars, mappings and sequences are not
+    # empty provider records, even if all their optional fields appear absent.
+    if issubclass(type(value), (Number, Mapping, Sequence, set, frozenset)):
+        raise _InvalidBody
+    if not any("__dict__" in vars(cls) or "__slots__" in vars(cls)
+               for cls in type(value).__mro__):
+        raise _InvalidBody
+
+
+class _ChunkMetadata:
+    """Delay malformed metadata failure only until independent evidence is read."""
+
+    def __init__(self):
+        self.invalid = False
+
+    def get(self, obj, name):
+        try:
+            return _field(obj, name)
+        except _InvalidBody:
+            self.invalid = True
+            return None
+
+    def record(self, obj):
+        try:
+            _require_record(obj)
+        except _InvalidBody:
+            self.invalid = True
+            return False
+        return True
+
+    def check(self):
+        if self.invalid:
+            raise _InvalidBody
+
+
+class _RawAttempt(_GenerationAttempt):
+    def __init__(self, request, provider, model):
+        super().__init__(request, 1, provider, model)
+        self.buffer = _RawTextBuffer()
+        self.selected = None
+        self.candidate_inconsistent = False
+        self.sealed = False
+
+    def accepting(self):
+        with self.request._lock:
+            return self.request.active is self and not self.sealed
+
+    def body_part(self, text):
+        with self.request._lock:
+            if self.accepting():
+                self.buffer.append(text)
+
+    def _observe(self, *args, **kwargs):
+        # The inherited character callbacks must not reopen a sealed raw trial.
+        return
+
+    def _record(self, index, reason=None, *, refused=False, tool=False, block=None):
+        with self.request._lock:
+            if not self.accepting():
+                return False
+            value = self._evidence.observe(
+                index, reason, gemini=self.provider == "google",
+                refused=refused, tool=tool, block=block,
+            )
+            if type(value) in (int, str):
+                self._finishes.append(value)
+            if index is None:  # Request-level prompt feedback, not a candidate.
+                return False
+            if type(index) is not int or index < 0 or (
+                self.selected is not None and index != self.selected
+            ):
+                self.candidate_inconsistent = True
+                return False
+            self.selected = index
+            return True
+
+    def consume(self, chunk):
+        if not self.accepting():
+            return
+        _require_record(chunk)
+        google = self.provider == "google"
+        # Usage is independent of candidate structure. Read each SDK field once.
+        usage = _read(chunk, "usage_metadata" if google else "usage")
+        if usage is not None:
+            fields = _GEMINI_FIELDS if google else _CHAT_FIELDS
+            values = tuple((key, _read(usage, key)) for key in fields)
+            with self.request._lock:
+                if self.accepting():
+                    self._usages.append(tuple(
+                        (key, value if type(value) is int else None) for key, value in values
+                    ))
+        metadata = _ChunkMetadata()
+        if google:
+            feedback = metadata.get(chunk, "prompt_feedback")
+            if feedback is not None and metadata.record(feedback):
+                self._record(None, block=_scalar(metadata.get(feedback, "block_reason")))
+            choices = _field(chunk, "candidates")
+            if choices is None:
+                metadata.check()
+                return
+        else:
+            choices = _field(chunk, "choices")
+        if type(choices) not in (list, tuple):
+            raise _InvalidBody
+        if not choices:
+            metadata.check()
+            return
+        choice = choices[0]
+        _require_record(choice)
+        reason = _scalar(metadata.get(choice, "finish_reason"))
+        index = _field(choice, "index")
+        if index is None:
+            index = 0
+        if not self._record(index, reason):
+            metadata.check()
+            return
+        if google:
+            self._consume_google(choice, index, metadata)
+        else:
+            self._consume_chat(choice, index, metadata)
+
+    def _consume_google(self, choice, index, metadata):
+        content = _field(choice, "content")
+        parts = _field(content, "parts", _MISSING) if content is not None else None
+        if parts is None:
+            metadata.check()
+            return
+        if type(parts) not in (tuple, list):
+            raise _InvalidBody
+
+        # Inspect the whole selected candidate before a bad text or overflow
+        # can end this attempt. Keep only positions, never a second body.
+        positions = []
+        for pos, part in enumerate(parts):
+            if not self.accepting():
+                return
+            if not metadata.record(part):
+                continue
+            if metadata.get(part, "function_call") is not None:
+                self._record(index, tool=True)
+                continue
+            thought = metadata.get(part, "thought")
+            if thought is None or thought is False:
+                positions.append(pos)
+            elif thought is not True:
+                metadata.invalid = True
+        metadata.check()
+        for pos in positions:
+            if not self.accepting():
+                return
+            text = _field(parts[pos], "text")
+            if text is not None:
+                self.body_part(text)
+
+    def _consume_chat(self, choice, index, metadata):
+        delta = _field(choice, "delta", _MISSING)
+        if delta is _MISSING:
+            raise _InvalidBody
+        if delta is None:
+            metadata.check()
+            return
+        _require_record(delta)
+        refusal = metadata.get(delta, "refusal")
+        tool = (metadata.get(delta, "tool_calls") is not None or
+                metadata.get(delta, "function_call") is not None)
+        self._record(index, refused=type(refusal) is str and bool(refusal), tool=tool)
+        metadata.check()
+        text = _field(delta, "content")
+        if text is not None:
+            self.body_part(text)
+
+    def finish(self, state):
+        with self.request._lock:
+            if self.request.active is not self:
+                return
+            self.sealed = True
+            try:
+                super().finish(state)
+                snapshot = self.request.result
+                if snapshot.finish_reason == "stop":
+                    body = self.buffer.take()
+                    if body and not body.isspace():
+                        self.request.result = replace(snapshot, body=body)
+            finally:
+                self.buffer.discard()
+
+
+class _RawRequest(_GenerationRequestContext):
+    """A direct, single-use request. No legacy stream or route fallback."""
+
+    def __init__(self, turn):
+        super().__init__(turn)
+        self.cancellation = None
+
+    def cancel(self, reason):
+        with self._lock:
+            if not self.cancellation or reason == "close":
+                self.cancellation = reason
+            self.release()
+
+    def execute(self, engine, hook, text, classify):
+        with self._lock:
+            if self._released or self._count:
+                return _RawCompletion(None, False, True, False, self.cancellation, None)
+            self._count = 1
+            attempt = _RawAttempt(self, engine.provider_name, engine.model_name)
+            self.active = attempt
+
+        source = iterator = failure = None
+        incomplete = True
+        try:
+            if attempt.accepting():
+                source = hook(engine, text, attempt.accepting)
+                iterator = iter(source)
+                while attempt.accepting():
+                    try:
+                        chunk = next(iterator)
+                    except StopIteration:
+                        incomplete = False
+                        break
+                    attempt.consume(chunk)
+                    del chunk
+        except _InvalidBody:
+            pass  # Incomplete input uses the policy's non-retryable error.
+        except Exception as exc:
+            failure = classify(exc)
+            incomplete = False
+        finally:
+            # Seal before invoking provider cleanup, without holding our lock.
+            with self._lock:
+                attempt.sealed = True
+                if failure or incomplete:
+                    attempt.buffer.discard()
+            try:
+                close = getattr(source, "close", None)
+                if close is None and iterator is not source:
+                    close = getattr(iterator, "close", None)
+                if close is not None:
+                    close()
+            except Exception as exc:
+                if not failure and not incomplete and not self.cancellation:
+                    failure = classify(exc)
+            finally:
+                with self._lock:
+                    attempt.finish("failed" if failure or incomplete else "completed")
+                    self.release()
+        if failure is not None and attempt.candidate_inconsistent:
+            failure = replace(failure, retryable=False)
+        return _RawCompletion(
+            self.result, attempt.buffer.body_received, incomplete,
+            attempt.buffer.overflow, self.cancellation, failure,
+        )

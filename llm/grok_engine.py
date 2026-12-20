@@ -63,6 +63,22 @@ class GrokEngine(BaseLLM):
             {"role": "system", "content": self.base_instruction}
         ]
 
+    def _open_raw_stream(self, text, active):
+        from copy import deepcopy
+
+        messages = deepcopy(self.history)
+        messages.append({"role": "user", "content": text})
+        if not active():
+            return ()
+        options = {}
+        if self._reasoning_effort is not None:
+            options["reasoning_effort"] = self._reasoning_effort
+        return self.client.chat.completions.create(
+            model=self.model_id, messages=messages, stream=True,
+            temperature=LLM_TEMPERATURE,
+            max_completion_tokens=self._settings.max_output_tokens, **options,
+        )
+
     def ask_stream(self, text: str) -> Generator[Tuple[str, List[str]], None, None]:
         yield from self._stream_observed(text, None)
 
@@ -128,3 +144,7 @@ class GrokEngine(BaseLLM):
             if self.model_id == GROK_43_MODEL:
                 raise RuntimeError("xai failed: text generation failed") from None
             raise RuntimeError(f"{self.provider_name} failed: {e}") from e
+
+
+# Original dispatch targets for the facade's pre-send capability check.
+_RAW_DISPATCH = (GrokEngine, GrokEngine.ask_stream, GrokEngine._open_raw_stream)

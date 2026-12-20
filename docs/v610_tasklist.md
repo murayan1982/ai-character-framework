@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-17 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 READY / NOT_AUTHORIZED · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-20 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 IN_PROGRESS · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入26件（Phase 0〜4、61.9%）、未承認16件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入27件（Phase 0〜4と5a、64.3%）、未承認15件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -32,7 +32,7 @@
 | FW-610-4b | 終了理由の正規化 | ACCEPTED |
 | FW-610-4c | usageの個別欠損処理 | ACCEPTED |
 | FW-610-4d | TextChatResultと成功判定の統合 | ACCEPTED |
-| FW-610-5a | rawの本文保持と3メソッドの整合 | NOT_AUTHORIZED |
+| FW-610-5a | rawの本文保持と3メソッドの整合 | ACCEPTED |
 | FW-610-5b | Geminiの追加要約抑止 | NOT_AUTHORIZED |
 | FW-610-6a | 部分受信時の切替禁止と履歴隔離 | NOT_AUTHORIZED |
 | FW-610-6b | interrupt・reset・closeの競合処理 | NOT_AUTHORIZED |
@@ -520,3 +520,60 @@ Phase 4 IN_PROGRESS。正式受入25/42件（59.5%）、未承認17件。次は 
 FW-610-4a〜4dは各CORRECTIVE工程を含め4/4件 ACCEPTED / CLOSED。正式受入26/42件（61.9%）、未承認16件、重複タスクID0件。同期時の再実行成功をもって全回帰1046/1046 PASS、公開Facade smoke PASS、ルート公開API127件維持、実API送信0件を確定。
 
 Phase 5 READY / NOT_AUTHORIZED。次は FW-610-5a READY / NOT_AUTHORIZED（rawの本文保持と3メソッドの整合）。タスク表はNOT_AUTHORIZEDを維持。raw公開経路は受入対象外。Phase 5以降の実装・実サービス検証・リリースは別途承認が必要。
+
+## Phase 5 受入記録
+
+### FW-610-5a ｜ rawの本文保持と3メソッドの整合
+
+2026-12-20 ｜ ユーザー正式受入同期承認日。FW-610-5a、FW-610-5a-PREFLIGHT、FW-610-5a-CORRECTIVE-R1 は ACCEPTED / CLOSED。FINDING-01〜03 は RESOLVED。PREFLIGHTとR1は5aに含めて計上。
+
+基点 `509e1f2d4ee2d7113ac11306c0553c3b2dcde5be`。R1レビューZIPのSHA-256は `1765f31edfe9a01bc2eb3a1545b045c439fa7fbcc95c5e63e598ef95ae5b3188`。WindowsとChatGPT Webでハッシュ一致、14エントリーの整合性PASS。Windowsで作業ツリーとZIPの7/7件がLF正規化後に一致。
+
+| レビュー済みファイル | SHA-256（LF正規化） |
+|---|---|
+| framework/_text_generation_result.py | fb4a0fcc8d01d601eb17ad49a89fc97e8f95d3fc42f8a748a634de8495411978 |
+| framework/facade.py | 38d4c92374d8f3cb373cb6ad82d44cc0f895ffecf1f99f868777e4d7d0e7f3c8 |
+| llm/openai_engine.py | b5417f669ac6309636fb1b54f8772c7e87df4686a17baf345612c5d37469c5d5 |
+| llm/gemini_engine.py | c60c8f76f4e185811de3aa5f1f422dec6ef4bcadf5c6d4be46be2346d9e89bc4 |
+| llm/grok_engine.py | a51a5c375ca2b2a2ce82d96b2ca17d2c77a1530c503acf98f67be2e2552aa46d |
+| framework/_raw_text_buffer.py | 33fd491d92a0841d6412f7012ce622b27101a37ba0887696995924a66f40d6b8 |
+| tests/test_raw_text_generation.py | ab53fa66c3f6092619ca1f3b5ae6f5de8ef9f7d7533465fa6e08e6f2fbeff6a5 |
+
+R1で編集したのは framework/_text_generation_result.py と tests/test_raw_text_generation.py のみ。残り5件は初回とバイナリ一致。既存1046試験と初回64試験を維持。
+
+#### 受入内容
+
+公開rawは無効。本番factoryは `raw=False` を維持。内部経路または試験で能力を差し替えた単一試行を対象とする。
+
+- ask_result、ask、ask_streamの3入口で事前検証し、非対応・能力不一致・旧Engine・上書き・不適合route等を送信前に拒否。characterへの自動降格、FW追加送信、fallbackなし。
+- OpenAI/Grokは無加工delta、Geminiは選択候補の構造化text partsのみを使用し、thoughtと未選択候補を除外。感情タグ、JSON、前後空白、改行、日本語、特殊文字をそのまま保持。SDK送信引数を維持し、追加要約・気分補正なし。
+- 試行ごとに本文を厳密なUTF-8で蓄積し、16 MiBの実バイト境界（−1、境界、+1）を検証。不正文字列、超過、異常終了では本文を破棄し、受信した事実を保持。上限は本文だけに適用。
+- 4a〜4dの終了理由・usage・純粋判定を再利用。stop後の末尾usageを観測し、自然終端と必要なSDK解放の後に確定。成功時だけask_resultとaskが全文を返し、ask_streamは全文を一度だけyield。SDK解放だけの例外を含む非成功時は本文と成功通知を出さず、安全な結果または例外を返す。
+- 基本取消、要求分離、遅延観測の破棄、情報保護を確認。履歴は試行内に隔離し、成功時も実履歴に確定しない。複数ターンと履歴確定は後続で受け入れる。
+
+#### R1の修正
+
+- FINDING-01 ｜ OpenAI/Grokのdelta欠損と明示Noneを区別し、Geminiの不正prompt_feedbackを拒否。合法な末尾形式を維持し、stop後も不正構造なら本文・成功通知なしで安全に失敗。
+- FINDING-02 ｜ Geminiは同一チャンクの選択候補の終了情報と明示tool情報を本文取得・検証前に観測。本文不正、overflow、独立したfeedback getter異常でも取得可能な終了証拠とusageを保持。本文の二重蓄積・getterの重複取得なし。
+- FINDING-03 ｜ 不正index・候補切替の事実を試行内で保持し、元indexに戻った後も通信・解放異常ではretryable=False。未選択候補の本文と終了証拠を採用せず、通常の本文受信前の一時障害ではretryable=Trueを維持。
+
+#### 検証記録
+
+- Windows初回 ｜ 既存1046＋新規64＝1110/1110 PASS。R1修正前は初回64試験PASS、追加3メソッドの12条件で12 subTest failures / 0 errors。
+- Windows R1 ｜ 6メソッド追加。5a 70/70、4a 32/32、4b 24/24、4c 18/18、4d 51/51、全回帰1116/1116 PASS。failures/errors/skipped各0。公開Facade smoke PASS、live LLM checkは意図的SKIP、実API送信0件。
+- Web初回 ｜ 独立抽出183/183 PASS（Phase 4関連121＋5a 62）。独立追加3メソッドの12条件でFINDING-01〜03を再現。
+- Web R1 ｜ 最新・初回のハッシュ各7/7一致、変更禁止5件のバイナリ一致、R1差分再構成7/7、基点差分再適用5/5。初回64試験の維持、追加6メソッドと修正前再現時点の67メソッドのハッシュ一致を確認。
+- Web R1 ｜ Python 3.12.16で独立抽出189/189 PASS（Phase 4関連121＋5a 68）。前回の独立追加3メソッドの12条件PASS。Windows追加再現3メソッドも同条件で実ソースを比較し、修正前12 subTest failures、修正後12条件PASS。残存指摘0件。通信遮断、実API送信0件。
+- 完全なルートパッケージや固定SDK環境が必要な6試験（4b 2、4d 2、5a 2）、全1116件の回帰、完全な公開Facade smokeはWindowsで検証。AC-5a-01〜16はWindowsオフライン検証とWeb実ソース照合・独立再レビューを合わせ、同期時の再回帰・ハッシュ・Git照合成功をもって正式受入を確定。
+
+#### 公開契約と受入範囲
+
+ルート公開API127件と順序、TextChatResult 8フィールドと既存6位置引数、TextChatSessionInfo 18項目、FW source 6.0.0、Text Chat API 4.0を維持。SDK・秘密情報等の遅延ロード、BaseLLM抽象契約、factory・モデルカタログ、4d純粋判定、既存characterとの互換を維持。公開raw能力はDISABLED。
+
+T610-07〜14、T610-18〜20等のうち、内部raw単一試行・本文保護・3入口の整合・既存互換・情報保護に対応する範囲のみ受入。既存受入範囲と受入試験案25群の状態を維持。未実施の統合試験は対象外。
+
+- 後続 ｜ 5bでGemini複数ターン（11ターン目等）の追加要約抑止、6aでraw固有fallback条件・部分受信時の切替禁止・成功履歴確定・復元・再構築、6bでinterrupt/reset/close競合制御、6cで公開イベントと安全な例外分類の最終統合。公開rawの全体受入と有効化は別途承認。
+- NOT_VERIFIED ｜ 実プロバイダー結果・usage・実上限・課金、SDK内部HTTP retry、実通信切断と正常終端の完全識別、SSE [DONE]の独立確認、プロセス総メモリ上限、サーバー側即時取消・課金停止、完全な外部アプリ統合。
+- 旧v5.1 smokeの既存不整合候補は未修正・未実行。API版同期、リリース、配布、移行文書は後続。
+
+Phase 5 IN_PROGRESS（1/2件）。正式受入27/42件（64.3%）、未承認15件、重複タスクID0件。次工程 FW-610-5b READY / NOT_AUTHORIZED（Geminiの追加要約抑止）。
