@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-20 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 IN_PROGRESS（1/3） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-20 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 IN_PROGRESS（2/3） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入29件（Phase 0〜5と6a、69.0%）、未承認13件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入30件（Phase 0〜5と6a・6b、71.4%）、未承認12件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -35,7 +35,7 @@
 | FW-610-5a | rawの本文保持と3メソッドの整合 | ACCEPTED |
 | FW-610-5b | Geminiの追加要約抑止 | ACCEPTED |
 | FW-610-6a | rawの直接指定限定・FW自動再送と切替の禁止・履歴隔離 | ACCEPTED |
-| FW-610-6b | interrupt・reset・closeの競合処理 | NOT_AUTHORIZED |
+| FW-610-6b | interrupt・reset・closeの競合処理 | ACCEPTED |
 | FW-610-6c | 公開イベントと安全な例外分類 | NOT_AUTHORIZED |
 | FW-610-7a | 通信禁止のFake総合試験 | NOT_AUTHORIZED |
 | FW-610-7b | v6.0.0既存回帰と基点比較 | NOT_AUTHORIZED |
@@ -674,3 +674,23 @@ f677abb5d51c7cf325c5898ad235b80b192da8edebea12ca3484b7e007a5a393  tests/test_raw
 ```
 
 正式受入29/42件（69.0%）、未承認13件。Phase 6 IN_PROGRESS（1/3）。次工程FW-610-6bはREADY / NOT_AUTHORIZED。6b・6cの実装、公開raw有効化、実API送信、リリース・配布には別途承認が必要。
+
+### 2026-12-20 ｜ FW-610-6b ACCEPTED / CLOSED
+
+基点 `a51766a180b789543ff1b110a7296f842ca8b545`。FW-610-6b-CORRECTIVE-R1もACCEPTED / CLOSED。FINDING-01はRESOLVED。R1は6bの内訳とし、独立タスクは追加しない。
+
+- rawの確定前・確定済み通知中・解放済みを区別。確定前のcloseはsession_closed、reset・中断はrequest_cancelled。確定後の中断はNO_ACTIVE_TURNとし、reset・closeでも確定結果を維持する。成功結果と履歴の同時確定、世代隔離、解放前の再入要求拒否を確認。
+- canonical・legacy・状態通知は購読者ごとに開始を登録し、実行はロック外。開始済みの呼出しは完走可能。reset・close後の未開始の旧通知を抑止し、確定前resetによる取消終端は既存契約に従って扱う。
+- R1でraw閉鎖通知自身の失敗をセッション累計から分離。通常購読者の例外だけでは閉鎖失敗とせず、状態・legacy・canonicalの閉鎖通知の失敗は検出する。初回6bで再現したR02・R05を解消。
+- Windowsの通信遮断下で既存1,161件＋6b初回13件＋R1追加4件＝全回帰1,178/1,178 PASS。失敗・エラー・skip各0。公開Facade smoke PASS、live確認は意図的SKIP、実API送信0。公開API127名と順序を維持。
+- ChatGPT Web独立再レビューで抽出回帰262/262 PASS。前回の独立再現6系列を再検証し、提出試験の同期処理を利用した追加競合64系列も合格。Windows全回帰の件数に加算しない。
+- AC-6b-01〜12、AC-R1-01〜08を受入。FR-610-13、NFR-610-07、T610-09・17・18は6bのライフサイクルに関するオフライン範囲に限定。6a方針Bを維持。公開rawはDISABLED。実サービス、物理切断・課金停止、全競合順序の網羅、6cの公開イベント・安全な例外分類の統合、Phase 7総合試験は受入対象外。
+
+レビュー済み2ファイルのLF SHA-256
+
+```text
+6c9af2a93493833b78cb7ba576ac1b298f94a19dc254640c34c06dc7f617c637  framework/facade.py
+b42ea101e09b4e0f69a9a05fb40a8f42117b97c8631c816911b5b6b65312a3f4  tests/test_raw_text_lifecycle.py
+```
+
+正式受入30/42件（71.4%）、未承認12件。Phase 6 IN_PROGRESS（2/3）。次工程FW-610-6cはREADY / NOT_AUTHORIZED。6cの実装、公開raw有効化、実API送信、リリース・配布には別途承認が必要。

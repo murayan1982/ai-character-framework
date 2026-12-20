@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from threading import RLock
+from threading import RLock, get_ident
 from typing import TYPE_CHECKING, Callable, Generator, Literal, Mapping
 
 from llm.base import BaseLLM
@@ -140,6 +140,29 @@ class _ResultCapture:
     attempt: _GenerationAttemptResult | None = None
 
 
+@dataclass(slots=True, eq=False)
+class _RawTurn:
+    context: _TextChatRealtimeTurnContext
+    request: _RawRequest
+    epoch: int
+    committed: bool = False
+    reset_epoch: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _RawNotice:
+    epoch: int
+    owner: _RawTurn | None
+    kind: Literal["turn", "reset", "reset_terminal", "interrupt"] = "turn"
+
+
+@dataclass(slots=True)
+class _RawCloseCallbacks:
+    """Failures from the three notification snapshots owned by one raw close."""
+
+    failed_count: int = 0
+
+
 class TextChatSession:
     """Public text-chat session facade.
 
@@ -165,6 +188,9 @@ class TextChatSession:
         self._generation_requests: set[_GenerationRequestContext] = set()
         self._raw_history: tuple[tuple[str, str], ...] = ()
         self._raw_epoch = 0
+        self._raw_owner: _RawTurn | None = None
+        self._raw_resetting = False
+        self._raw_interrupt_senders: set[int] = set()
         self._active_realtime_turn_context: _TextChatRealtimeTurnContext | None = None
         self._fw_public_closed = False
         self._last_close_result: SessionCloseResult | None = None
@@ -208,6 +234,43 @@ class TextChatSession:
             input_text=input_text,
         )
 
+    def _notice_current(self, notice: _RawNotice | None) -> bool:
+        """Called under the session lock. Character and close use the original path."""
+        if notice is None:
+            return True
+        if self.is_closed or notice.epoch != self._raw_epoch:
+            return False
+        if notice.kind == "reset":
+            return self._raw_resetting
+        if self._raw_owner is not notice.owner:
+            return False
+        if notice.kind == "interrupt":
+            return True
+        turn = notice.owner
+        if turn is None or self._active_realtime_turn_context is not turn.context:
+            return False
+        if notice.kind == "reset_terminal":
+            return turn.committed and notice.epoch == turn.epoch + 1
+        return turn.epoch == notice.epoch and (turn.committed or not turn.request.cancellation)
+
+    def _deliver(self, callbacks, event, notice, close_callbacks=None):
+        if notice is None:
+            failures = self._dispatch_public_callbacks(callbacks, event)
+            if close_callbacks is not None:
+                close_callbacks.failed_count += failures
+            return
+        pending = iter(callbacks)
+        while True:
+            with self._realtime_event_lock:
+                if not self._notice_current(notice):
+                    return
+                # Advancing the snapshot cursor registers exactly one start.
+                # Reset/close can revoke only the unclaimed tail.
+                callback = next(pending, None)
+                if callback is None:
+                    return
+            self._dispatch_public_callbacks((callback,), event)
+
     def _emit_realtime_event(
         self,
         event_type: RealtimeEventType,
@@ -222,7 +285,9 @@ class TextChatSession:
         safe_message: str = "",
         retryable: bool = False,
         public_metadata: Mapping[str, object] | None = None,
-    ) -> RealtimeEvent:
+        notice: _RawNotice | None = None,
+        close_callbacks: _RawCloseCallbacks | None = None,
+    ) -> RealtimeEvent | None:
         """Emit one sequenced canonical v6 event to compatibility callbacks."""
 
         if not isinstance(event_type, RealtimeEventType):
@@ -231,6 +296,8 @@ class TextChatSession:
             raise TypeError("state must be a RealtimeState")
 
         with self._realtime_event_lock:
+            if not self._notice_current(notice):
+                return None
             sequence = self._next_realtime_event_sequence
             self._next_realtime_event_sequence = sequence.next()
             callbacks = tuple(self._realtime_event_callbacks)
@@ -254,7 +321,7 @@ class TextChatSession:
             public_metadata=public_metadata or {},
             boundary="text_chat",
         )
-        self._dispatch_public_callbacks(callbacks, event)
+        self._deliver(callbacks, event, notice, close_callbacks)
         return event
 
     def _dispatch_public_callbacks(
@@ -314,16 +381,26 @@ class TextChatSession:
         self,
         event_type: str,
         data: dict[str, object] | None = None,
+        *,
+        notice: _RawNotice | None = None,
+        close_callbacks: _RawCloseCallbacks | None = None,
     ) -> None:
         """Emit one app-facing event to registered callbacks."""
-        event = TextChatSessionEvent(type=event_type, data=data or {})
         with self._realtime_event_lock:
+            if not self._notice_current(notice):
+                return
+            event = TextChatSessionEvent(type=event_type, data=data or {})
             callbacks = tuple(self._event_callbacks)
-        self._dispatch_public_callbacks(callbacks, event)
+        self._deliver(callbacks, event, notice, close_callbacks)
 
-    def _set_state(self, new_state: str) -> None:
+    def _set_state(
+        self, new_state: str, *, notice: _RawNotice | None = None,
+        close_callbacks: _RawCloseCallbacks | None = None,
+    ) -> None:
         """Update the app-facing session state and notify callbacks."""
         with self._realtime_event_lock:
+            if not self._notice_current(notice):
+                return
             old_state = self._state
             if old_state == new_state:
                 return
@@ -331,42 +408,48 @@ class TextChatSession:
             callbacks = tuple(self._state_change_callbacks)
 
         event = TextChatStateChange(old_state=old_state, new_state=new_state)
-        self._dispatch_public_callbacks(callbacks, event)
+        self._deliver(callbacks, event, notice, close_callbacks)
 
     def _emit_legacy_event_from_realtime_event(
         self,
-        event: RealtimeEvent,
+        event: RealtimeEvent | None,
         *,
         context: _TextChatRealtimeTurnContext | None = None,
         classification: PublicErrorClassification | None = None,
+        notice: _RawNotice | None = None,
     ) -> None:
         """Project selected canonical events onto the stable v4/v5 facade event shape."""
+
+        if notice is not None:
+            with self._realtime_event_lock:
+                if event is None or not self._notice_current(notice):
+                    return
 
         if event.type is RealtimeEventType.RESPONSE_STARTED:
             if context is None:
                 raise RuntimeError("Text chat compatibility context is required.")
-            self._emit_event("response_started", {"text": context.input_text})
+            self._emit_event("response_started", {"text": context.input_text}, notice=notice)
             return
 
         if event.type is RealtimeEventType.RESPONSE_DELTA:
             payload = event.payload
             if not isinstance(payload, ResponseEventPayload):
                 raise RuntimeError("Text chat response delta payload is invalid.")
-            self._emit_event("response_chunk", {"chunk": payload.text})
+            self._emit_event("response_chunk", {"chunk": payload.text}, notice=notice)
             return
 
         if event.type is RealtimeEventType.RESPONSE_COMPLETED:
-            self._emit_event("response_completed")
+            self._emit_event("response_completed", notice=notice)
             return
 
         if event.type is RealtimeEventType.INTERRUPT_REQUESTED:
-            self._emit_event("interrupt_requested")
+            self._emit_event("interrupt_requested", notice=notice)
             return
 
         if event.type is RealtimeEventType.TURN_FAILED:
             if classification is None:
                 raise RuntimeError("Text chat failure classification is required.")
-            self._emit_event("error", _text_chat_error_event_data(classification))
+            self._emit_event("error", _text_chat_error_event_data(classification), notice=notice)
 
     def ask(self, text: str) -> str:
         """Send one text turn and return the full assistant response."""
@@ -425,14 +508,22 @@ class TextChatSession:
                 )
                 return
             context = self._active_realtime_turn_context
+            terminalize = context is not None and not (
+                self._raw_owner is not None and self._raw_owner.committed
+            )
             plan = build_session_close_plan(
-                active_turn_terminal_required=context is not None,
+                active_turn_terminal_required=terminalize,
                 callback_hub_close_required=context is not None,
                 public_metadata={"boundary": "text_chat"},
             )
             self._fw_public_closed = True
             self._release_generation_requests()
             self._interrupt_requested = True
+            if context is None and _raw_requested(self):
+                self._state = "closed"
+                self._realtime_event_callbacks.clear()
+                self._event_callbacks.clear()
+                self._state_change_callbacks.clear()
 
         callback_result = SessionCleanupResult.not_required(
             SessionCleanupTarget.CALLBACK_HUB
@@ -441,11 +532,19 @@ class TextChatSession:
             callback_result = SessionCleanupResult.completed(
                 SessionCleanupTarget.CALLBACK_HUB
             )
-            callback_failures_before = self._callback_failure_count
+            # An already admitted turn callback may finish during close.
+            # Its failure belongs to the session total, not to cleanup.
+            if _raw_requested(self):
+                close_callbacks = _RawCloseCallbacks()
+                delivery = {"close_callbacks": close_callbacks}
+            else:
+                close_callbacks = None
+                delivery = {}
+                callback_failures_before = self._callback_failure_count
             try:
                 if self._state != "closed":
-                    self._set_state("closed")
-                self._emit_event("closed")
+                    self._set_state("closed", **delivery)
+                self._emit_event("closed", **delivery)
                 self._emit_realtime_event(
                     RealtimeEventType.SESSION_CLOSED,
                     state=RealtimeState.CLOSED,
@@ -458,6 +557,7 @@ class TextChatSession:
                     public_error_code=RealtimeErrorCode.SESSION_CLOSED,
                     safe_message="Text chat session is closed.",
                     public_metadata={"boundary": "text_chat"},
+                    **delivery,
                 )
             except Exception:
                 callback_result = SessionCleanupResult.failed_result(
@@ -467,7 +567,8 @@ class TextChatSession:
             finally:
                 with self._realtime_event_lock:
                     callback_failed = (
-                        self._callback_failure_count > callback_failures_before
+                        close_callbacks.failed_count > 0 if close_callbacks is not None
+                        else self._callback_failure_count > callback_failures_before
                     )
                     self._active_realtime_turn_context = None
                     self._realtime_event_callbacks.clear()
@@ -485,14 +586,14 @@ class TextChatSession:
                     SessionCleanupResult.completed(
                         SessionCleanupTarget.ACTIVE_TURN
                     )
-                    if context is not None
+                    if terminalize
                     else SessionCleanupResult.not_required(
                         SessionCleanupTarget.ACTIVE_TURN
                     )
                 ),
                 SessionCleanupTarget.CALLBACK_HUB: callback_result,
             },
-            active_turn_terminalized=context is not None,
+            active_turn_terminalized=terminalize,
             public_metadata={"boundary": "text_chat"},
         )
         if self._last_close_result is None:
@@ -742,13 +843,34 @@ class TextChatSession:
         self._raw_epoch += 1
         for request in self._generation_requests:
             if isinstance(request, _RawRequest):
-                request.cancel("close" if self.is_closed else "reset")
+                if self._raw_owner is None or not self._raw_owner.committed:
+                    request.cancel("close" if self.is_closed else "reset")
             else:
                 request.release()
         self._generation_requests.clear()
 
     def reset(self) -> None:
         """Reset provider-owned conversation state when supported."""
+        if _raw_requested(self):
+            with self._realtime_event_lock:
+                if self.is_closed or self._raw_resetting:
+                    return
+                self._raw_resetting = True
+                owner = self._raw_owner
+                if owner and not owner.committed and owner.epoch == self._raw_epoch:
+                    owner.reset_epoch = owner.epoch + 1
+                self._release_generation_requests()
+                notice = _RawNotice(self._raw_epoch, None, "reset")
+            try:
+                self._llm.reset_session()
+                self._emit_event("reset", notice=notice)
+            finally:
+                try:
+                    self._set_state("idle", notice=notice)
+                finally:
+                    with self._realtime_event_lock:
+                        self._raw_resetting = False
+            return
         with self._realtime_event_lock:
             self._release_generation_requests()
         self._llm.reset_session()
@@ -770,7 +892,33 @@ class TextChatSession:
         if request is not None and not isinstance(request, InterruptRequest):
             raise TypeError("request must be an InterruptRequest or None")
 
-        context = self._active_realtime_turn_context
+        if not _raw_requested(self):
+            context = self._active_realtime_turn_context
+            result, state, phase = self._decide_interrupt(request, context)
+            self._notify_interrupt(result, state, phase, context)
+            return result
+
+        sender = get_ident()
+        with self._realtime_event_lock:
+            owner = self._raw_owner
+            context = None
+            if (owner is not None and not owner.committed and owner.epoch == self._raw_epoch
+                    and owner.context is self._active_realtime_turn_context
+                    and (request is None or request.turn_id in (None, owner.context.turn_id))):
+                context = owner.context
+            result, state, phase = self._decide_interrupt(request, context)
+            if self.is_closed or sender in self._raw_interrupt_senders:
+                return result
+            self._raw_interrupt_senders.add(sender)
+            notice = _RawNotice(self._raw_epoch, owner, "interrupt")
+        try:
+            self._notify_interrupt(result, state, phase, context, notice)
+        finally:
+            with self._realtime_event_lock:
+                self._raw_interrupt_senders.discard(sender)
+        return result
+
+    def _decide_interrupt(self, request, context):
         request = request or InterruptRequest(
             turn_id=context.turn_id if context is not None else None,
         )
@@ -836,8 +984,12 @@ class TextChatSession:
             state = RealtimeState.THINKING
             phase = RealtimePhase.THINKING
 
+        return result, state, phase
+
+    def _notify_interrupt(self, result, state, phase, context, notice=None):
         requested = self._emit_realtime_event(
             RealtimeEventType.INTERRUPT_REQUESTED,
+            notice=notice,
             state=state,
             context=context,
             phase=phase,
@@ -850,8 +1002,7 @@ class TextChatSession:
             retryable=result.retryable,
             public_metadata=result.public_metadata,
         )
-        self._emit_legacy_event_from_realtime_event(requested)
-        return result
+        self._emit_legacy_event_from_realtime_event(requested, notice=notice)
 
     def interrupt(self) -> bool:
         """Preserve the legacy v4/v5 boolean interrupt request contract.
@@ -951,7 +1102,7 @@ def _raw_turn(session, text):
     with session._realtime_event_lock:
         if session.is_closed:
             return _raw_result(None, body=None, body_received=False, closed=True)
-        if session._active_realtime_turn_context is not None:
+        if session._active_realtime_turn_context is not None or session._raw_resetting:
             return TextChatResult.failed(public_error_code="invalid_request", finish_reason="error")
         if not _valid_text(text):
             return TextChatResult.failed(
@@ -962,31 +1113,37 @@ def _raw_turn(session, text):
         request = _RawRequest(context)
         snapshot = session._raw_history
         epoch = session._raw_epoch
+        turn = _RawTurn(context, request, epoch)
+        notice = _RawNotice(epoch, turn)
+        session._raw_owner = turn
         session._generation_requests.add(request)
         session._active_realtime_turn_context = context
         session._interrupt_requested = False
 
     try:
-        session._set_state("responding")
+        session._set_state("responding", notice=notice)
         if not request.cancellation:
             session._emit_realtime_event(
                 RealtimeEventType.TURN_STARTED, state=RealtimeState.THINKING,
                 previous_state=RealtimeState.IDLE, phase=RealtimePhase.THINKING,
                 context=context, payload=LifecycleEventPayload(reason="text_chat_started"),
+                notice=notice,
             )
         if not request.cancellation:
             started = session._emit_realtime_event(
                 RealtimeEventType.RESPONSE_STARTED, state=RealtimeState.THINKING,
+                notice=notice,
                 phase=RealtimePhase.THINKING, context=context,
                 payload=ResponseEventPayload(text="", is_final=False),
             )
             if not request.cancellation:
-                session._emit_legacy_event_from_realtime_event(started, context=context)
+                session._emit_legacy_event_from_realtime_event(started, context=context, notice=notice)
 
         done = request.execute(session._llm, hook, text, _classify_raw_exception, snapshot)
         with session._realtime_event_lock, request._lock:
             cancellation = request.cancellation or done.cancellation
             current = (cancellation is None and session._raw_epoch == epoch
+                       and session._raw_owner is turn
                        and session._raw_history is snapshot
                        and request in session._generation_requests
                        and session._active_realtime_turn_context is context)
@@ -998,21 +1155,29 @@ def _raw_turn(session, text):
             )
             if result.is_completed:
                 session._raw_history = snapshot + ((text, result.text),)
+            turn.committed = True
         del snapshot
         if not session.is_closed:
-            _notify_raw(session, context, result)
+            _notify_raw(session, turn, result)
         return result
     finally:
-        with session._realtime_event_lock:
-            request.release()
-            session._generation_requests.discard(request)
-            if session._active_realtime_turn_context is context:
-                session._active_realtime_turn_context = None
-        if not session.is_closed:
-            session._set_state("idle")
+        # Keep ownership through idle delivery, including reentrant callbacks.
+        try:
+            session._set_state("idle", notice=notice)
+        finally:
+            with session._realtime_event_lock, request._lock:
+                if not request._released:
+                    request.release()
+                session._generation_requests.discard(request)
+                if session._raw_owner is turn:
+                    session._raw_owner = None
+                if session._active_realtime_turn_context is context:
+                    session._active_realtime_turn_context = None
 
 
-def _notify_raw(session, context, result):
+def _notify_raw(session, turn, result):
+    context = turn.context
+    notice = _RawNotice(turn.epoch, turn)
     emit = session._emit_realtime_event
     legacy = session._emit_legacy_event_from_realtime_event
     if result.is_completed:
@@ -1022,23 +1187,31 @@ def _notify_raw(session, context, result):
                 return
             event = emit(
                 kind, state=RealtimeState.THINKING, phase=RealtimePhase.THINKING,
+                notice=notice,
                 context=context, payload=ResponseEventPayload(
                     text=result.text, delta_index=None if final else 0, is_final=final,
                 ),
             )
             if not session.is_closed:
-                legacy(event)
+                legacy(event, notice=notice)
         if not session.is_closed:
             emit(
                 RealtimeEventType.TURN_COMPLETED, state=RealtimeState.COMPLETED,
+                notice=notice,
                 previous_state=RealtimeState.THINKING, context=context,
                 payload=LifecycleEventPayload(outcome=TurnOutcome.COMPLETED,
                                               reason="text_chat_completed"),
             )
     elif result.is_interrupted:
-        session._set_state("interrupted")
+        session._set_state("interrupted", notice=notice)
+        # Only the first reset that cancelled an uncommitted turn can
+        # authorize its interruption terminal in the following epoch.
+        with session._realtime_event_lock:
+            if turn.reset_epoch is not None:
+                notice = _RawNotice(turn.reset_epoch, turn, "reset_terminal")
         emit(
             RealtimeEventType.TURN_INTERRUPTED, state=RealtimeState.INTERRUPTED,
+            notice=notice,
             previous_state=RealtimeState.THINKING, context=context,
             payload=LifecycleEventPayload(outcome=TurnOutcome.INTERRUPTED,
                                           reason="request_cancelled"),
@@ -1046,7 +1219,7 @@ def _notify_raw(session, context, result):
             safe_message=_TEXT_CHAT_SAFE_MESSAGES["request_cancelled"],
         )
     else:
-        session._set_state("error")
+        session._set_state("error", notice=notice)
         code = result.public_error_code or "provider_request_failed"
         classification = PublicErrorClassification(
             code, _TEXT_CHAT_SAFE_MESSAGES.get(code, "Text chat request failed."),
@@ -1055,6 +1228,7 @@ def _notify_raw(session, context, result):
         rejected = result.outcome in ("rejected", "blocked")
         event = emit(
             RealtimeEventType.TURN_FAILED, state=RealtimeState.FAILED,
+            notice=notice,
             previous_state=RealtimeState.THINKING, context=context,
             payload=LifecycleEventPayload(outcome=TurnOutcome.FAILED, reason="text_chat_failed"),
             public_error_code=(RealtimeErrorCode.REJECTED if rejected else
@@ -1062,7 +1236,7 @@ def _notify_raw(session, context, result):
             safe_message=classification.safe_message, retryable=result.retryable,
         )
         if not session.is_closed:
-            legacy(event, classification=classification)
+            legacy(event, classification=classification, notice=notice)
 
 
 def _uses_standard_text_methods(session: object) -> bool:
