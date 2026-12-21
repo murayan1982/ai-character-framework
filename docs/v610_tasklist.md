@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-21 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 IN_PROGRESS（1/5） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-21 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 IN_PROGRESS（2/5） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入32件（Phase 0〜6と7a、76.2%）、未承認10件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入33件（Phase 0〜6と7a・7b、78.6%）、未承認9件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -38,7 +38,7 @@
 | FW-610-6b | interrupt・reset・closeの競合処理 | ACCEPTED |
 | FW-610-6c | 公開イベントと安全な例外分類 | ACCEPTED |
 | FW-610-7a | 通信禁止のFake総合試験 | ACCEPTED |
-| FW-610-7b | v6.0.0既存回帰と基点比較 | NOT_AUTHORIZED |
+| FW-610-7b | v6.0.0既存回帰と基点比較 | ACCEPTED |
 | FW-610-7c | 公開API一覧・遅延import検証 | NOT_AUTHORIZED |
 | FW-610-7d | アプリ呼び出しの互換性検証 | NOT_AUTHORIZED |
 | FW-610-7e | 別途承認されたモデルだけ実測 | NOT_AUTHORIZED |
@@ -731,3 +731,13 @@ e85b3ca2249ab0f9fa25611fbf4aadb161f7e60f5fb5de0d58957b73114c3117  llm/openai_eng
 - ChatGPT Web独立レビューPASS。抽出環境で新規5件（141 subTest）と既存62件の計67/67 PASS。固定SDKを要する新規1件と全回帰はコード・Windows記録を照合。LunaのlowはSDK単独の対照で、FWの対応や実サービス受理を示さない。
 - T610-01〜19、21〜23はオフライン範囲でPASS（22群）。T610-20はPARTIAL。旧基点比較、正式API検証、DRC互換性は7b〜7dに残す。T610-24・25はNOT_RUN。アプリ互換性と移行確認は7d・8c・8dに残す。7eの実測は別承認。
 - 正式受入32/42件（76.2%）、未承認10件。Phase 7はIN_PROGRESS（1/5）、FW-610-7bはREADY / NOT_AUTHORIZED。公開rawはDISABLED。実API送信、タグ・Release・配布は未承認。
+
+### 2026-12-21 ｜ FW-610-7b ACCEPTED / CLOSED
+
+v6.0.0タグの解決先A `61e15f62d1ecc5faee016abae82200f8de56c5dd` と7a受入後C `7a9f897f6deff1912acfb32482d91b18f318a3b5` を比較し、NFR-610-06とT610-20の既存回帰比較部分をAC-7b-01〜08の範囲で受入。開発開始前B `4b1856cbc614226cbfef046f892282f5b5e57871` は静的比較のみ。比較工程のリポジトリ変更は0件。受入同期では本台帳だけを更新。
+
+- Windowsの通信禁止環境でA通常828/828、C通常1,205/1,205 PASS。旧aggregateはAのみで専用12件、依存11本、内部全回帰828件が合格。C公開Facade smoke PASS、live SKIP。自己試験12条件の拒否を確認。本試験中の禁止通信検出・実API送信は0件。
+- 共通828件は両版PASS、Aのみ0件、C追加377件。旧試験のメソッド定義は827件が同一。1件はfactory署名の期待値にキーワード専用のmax_output_tokens、response_modeを追加。旧4位置引数とproject_rootの互換性を確認。OpenAI既定モデルの変更は設計どおり。
+- Voice、Public Audio、Motion、Realtimeと横断経路を比較。代表22件は両版で合格し、比較対象の観測結果が一致。説明できない回帰は0件。代表試験と旧aggregateの重複実行は通常回帰件数に加算しない。
+- ChatGPT Web独立レビューPASS。GitHub差分、代表22件の試験定義、提出ログの試験ID・成否、子プロセス記録を照合。Web側での全回帰再実行は未実施。レビューZIP SHA-256は `8245ee160b8d38a8ed739c472bd3c4a2fa07cfedaf9057e604409f72702d7e5d`。
+- 正式受入33/42件（78.6%）、未承認9件。Phase 7はIN_PROGRESS（2/5）、FW-610-7cはREADY / NOT_AUTHORIZED。T610-20はPARTIALを維持し、正式API・遅延importの包括検証は7c、DRC等のアプリ互換性は7dに残す。T610-24・25はNOT_RUN。公開rawはDISABLED。実API送信、タグ・Release・配布は未承認。
