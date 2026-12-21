@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-21 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 READY / NOT_AUTHORIZED · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-21 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 IN_PROGRESS（1/5） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入31件（Phase 0〜6、73.8%）、未承認11件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入32件（Phase 0〜6と7a、76.2%）、未承認10件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -37,7 +37,7 @@
 | FW-610-6a | rawの直接指定限定・FW自動再送と切替の禁止・履歴隔離 | ACCEPTED |
 | FW-610-6b | interrupt・reset・closeの競合処理 | ACCEPTED |
 | FW-610-6c | 公開イベントと安全な例外分類 | ACCEPTED |
-| FW-610-7a | 通信禁止のFake総合試験 | NOT_AUTHORIZED |
+| FW-610-7a | 通信禁止のFake総合試験 | ACCEPTED |
 | FW-610-7b | v6.0.0既存回帰と基点比較 | NOT_AUTHORIZED |
 | FW-610-7c | 公開API一覧・遅延import検証 | NOT_AUTHORIZED |
 | FW-610-7d | アプリ呼び出しの互換性検証 | NOT_AUTHORIZED |
@@ -721,3 +721,13 @@ e85b3ca2249ab0f9fa25611fbf4aadb161f7e60f5fb5de0d58957b73114c3117  llm/openai_eng
 6aのraw直接指定限定・履歴隔離、6bの中断・reset・closeと通知の競合制御、6cの公開イベント・例外と診断の情報保護を受入。6a方針Bを維持し、rawのFW自動再送・候補切替は行わない。旧切替許可側はNOT_MET、要求全体の未送信証明はNOT_PROVENのまま。
 
 正式受入31/42件（73.8%）、未承認11件。Phase 7およびFW-610-7aはREADY / NOT_AUTHORIZED。Phase 7総合試験25群は全てNOT_RUN。実サービス、SDK内部HTTP再試行、物理通信停止・課金停止、全競合順序の網羅は未検証。公開rawはDISABLED。Phase 7の実施、公開raw有効化、実API送信、タグ・Release・配布には別途承認が必要。
+
+### 2026-12-21 ｜ FW-610-7a ACCEPTED / CLOSED
+
+基点 `e979087ca0f1ab10f258f90f498b3f003cc7a6df`。通信禁止のFake総合試験をAC-7a-01〜12の範囲で受入。追加は `tests/test_v610_fake_integration.py` の6試験のみ。既存試験・本番コード・依存関係の変更なし。
+
+- 追加試験のLF正規化SHA-256は `dd5c9aa8e1a424128b9230bf88260dfbdcf98a8b65a5b9a0d45e8ee4842ae637`。レビューZIPのSHA-256は `4a0c32490b402dce79a741ad92a123b13b391499682661e597f94e41011c221f`。
+- Windowsで編集前1,199/1,199、新規6/6（141 subTest）、対象393/393（1,857 subTest）、全回帰1,205/1,205 PASS。既存ID欠落・重複なし。公開Facade smoke PASS、live SKIP。子Pythonを含む通信禁止自己試験12条件、測定中の禁止通信検出0件、実API送信0件。固定SDKの別計測はMock HTTP 56回。
+- ChatGPT Web独立レビューPASS。抽出環境で新規5件（141 subTest）と既存62件の計67/67 PASS。固定SDKを要する新規1件と全回帰はコード・Windows記録を照合。LunaのlowはSDK単独の対照で、FWの対応や実サービス受理を示さない。
+- T610-01〜19、21〜23はオフライン範囲でPASS（22群）。T610-20はPARTIAL。旧基点比較、正式API検証、DRC互換性は7b〜7dに残す。T610-24・25はNOT_RUN。アプリ互換性と移行確認は7d・8c・8dに残す。7eの実測は別承認。
+- 正式受入32/42件（76.2%）、未承認10件。Phase 7はIN_PROGRESS（1/5）、FW-610-7bはREADY / NOT_AUTHORIZED。公開rawはDISABLED。実API送信、タグ・Release・配布は未承認。
