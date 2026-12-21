@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-21 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 IN_PROGRESS（3/5） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-21 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 IN_PROGRESS（4/5） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入34件（Phase 0〜6と7a〜7c、81.0%）、未承認8件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入35件（Phase 0〜6と7a〜7d、83.3%）、未承認7件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -40,7 +40,7 @@
 | FW-610-7a | 通信禁止のFake総合試験 | ACCEPTED |
 | FW-610-7b | v6.0.0既存回帰と基点比較 | ACCEPTED |
 | FW-610-7c | 公開API一覧・遅延import検証 | ACCEPTED |
-| FW-610-7d | アプリ呼び出しの互換性検証 | NOT_AUTHORIZED |
+| FW-610-7d | アプリ呼び出しの互換性検証 | ACCEPTED |
 | FW-610-7e | 別途承認されたモデルだけ実測 | NOT_AUTHORIZED |
 | FW-610-8a | README・API一覧・契約文書の同期 | NOT_AUTHORIZED |
 | FW-610-8b | 既存会話と長文生成の移行例 | NOT_AUTHORIZED |
@@ -752,3 +752,14 @@ v6.0.0タグの解決先A `61e15f62d1ecc5faee016abae82200f8de56c5dd` と7b受入
 - Windowsの隔離検証は陽性対照を含む各154系列。SDK未導入相当での個別取得・遅延解決・再取得を確認。公開署名278項目の差分6件は設計範囲内。TextChatResultは旧6位置引数を維持し、asdictは6項目から8項目へ拡張。TextChatUsageは結果モジュールから取得。TextChatSessionInfoは18項目を維持。
 - Windows全回帰1,205/1,205 PASS。公開Facade・manifest smoke PASS、liveのみSKIP。通信遮断自己試験12件、本検証中の禁止通信検出・実API送信0件。ChatGPT Web独立レビューPASS。GitHubの既存契約と提出証跡を照合・再集計し、Web側での全回帰・全系列の再実行は未実施。レビューZIP SHA-256は `6f84cf36a576cef867929966bd05cc4633025bb8bfb7775abc799e7b2e557eda`。
 - 正式受入34/42件（81.0%）、未承認8件。Phase 7はIN_PROGRESS（3/5）、FW-610-7dはREADY / NOT_AUTHORIZED。T610-20はDRC等のアプリ互換性確認を残しPARTIAL、T610-24・25はNOT_RUN。公開rawはDISABLED。実API送信、タグ・Release・配布は未承認。
+
+### 2026-12-21 ｜ FW-610-7d ACCEPTED / CLOSED
+
+FWのv6.0.0タグ解決先A `61e15f62d1ecc5faee016abae82200f8de56c5dd` と7c受入後E `4719e9f996f30016b97d0e1181a4a6cf74e25f3a` を比較。AC-7d-01〜10のオフライン範囲でアプリ呼び出しの互換性を受入。検証時の4リポジトリ変更は0件。受入同期はFWの本台帳のみ。
+
+- DRC（`0c1024c33ff2a1a559b7790d556048482a863dcc`）はローカルHEADと異なる指定コミットのGit blobを使用。実署名に応じた引数選択、provider・model・生成設定の省略、askの文字列応答と異常系を確認。実配備版は未検証。
+- DesktopMina（`cc0ec15c944573934890a9f3656838aa539a6b75`）はOpenAIモデル省略時にAでgpt-4o-mini、Eでgpt-6-lunaを解決し、旧名明示時は維持。C#実分岐の抽出ハーネスでデモ応答に到達し、FrameworkChat生成・SendAsync・Python起動境界・生成要求境界はデモ各0回、通常対照各1回。後2件は代替カウンター。実UI・実ワーカーは未起動。
+- VoiceMystery（`9a2e64ff3961e9e47968060b324eed51568e35f6`）はOpenAIモデル省略時に両版ともアプリ側で旧名を補完。現行変換ではfinish_reasonとusageを転送しない。移行模擬では通常3ロールをcharacter・1,000、シナリオ生成だけ直接指定raw・試験値8,192とし、4終端とも各1試行、stopだけ本文と履歴を採用。現行アプリへの統合・ゲーム側の採否は未検証。
+- Windowsで外部Python 72件、C# 2件、E全回帰1,205/1,205、公開Facade smoke PASS。liveのみSKIP。通信遮断自己試験12件、本検証中の禁止通信検出・実API送信0件。ChatGPT Web独立レビューPASS。GitHub抽出15件と提出証跡を照合・再集計し、Web側での全回帰・C#再実行は未実施。レビューZIP SHA-256は `8e319185bf2375702bb09d6e703c7f9bdcf04216a800d03233142675da208df2`。
+- T610-20は7a〜7cとDRCの確認を合わせてPASS、T610-24はオフライン範囲PASS。計24/25群PASS。T610-25はPARTIAL。旧名補完、両アプリのvendor・版検査・配布更新、結果情報の伝達、料金・推論・応答差の説明を移行課題として保持し、8c・8dで関連事項を照合する。実サービス受理と将来の6.1.0配布物の起動は未検証。
+- 正式受入35/42件（83.3%）、未承認7件。Phase 7はIN_PROGRESS（4/5）、FW-610-7eはREADY / NOT_AUTHORIZED。公開rawはDISABLED。7eの実測、実API送信、アプリ改修、タグ・Release・配布は別途承認が必要。
