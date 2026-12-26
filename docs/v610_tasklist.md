@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-21 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 IN_PROGRESS（4/5） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-26 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入35件（Phase 0〜6と7a〜7d、83.3%）、未承認7件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入36件（Phase 0〜7、85.7%）、未承認6件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -41,7 +41,7 @@
 | FW-610-7b | v6.0.0既存回帰と基点比較 | ACCEPTED |
 | FW-610-7c | 公開API一覧・遅延import検証 | ACCEPTED |
 | FW-610-7d | アプリ呼び出しの互換性検証 | ACCEPTED |
-| FW-610-7e | 別途承認されたモデルだけ実測 | NOT_AUTHORIZED |
+| FW-610-7e | 別途承認されたモデルだけ実測 | ACCEPTED |
 | FW-610-8a | README・API一覧・契約文書の同期 | NOT_AUTHORIZED |
 | FW-610-8b | 既存会話と長文生成の移行例 | NOT_AUTHORIZED |
 | FW-610-8c | 配布候補の版・内容・ハッシュ照合 | NOT_AUTHORIZED |
@@ -763,3 +763,20 @@ FWのv6.0.0タグ解決先A `61e15f62d1ecc5faee016abae82200f8de56c5dd` と7c受�
 - Windowsで外部Python 72件、C# 2件、E全回帰1,205/1,205、公開Facade smoke PASS。liveのみSKIP。通信遮断自己試験12件、本検証中の禁止通信検出・実API送信0件。ChatGPT Web独立レビューPASS。GitHub抽出15件と提出証跡を照合・再集計し、Web側での全回帰・C#再実行は未実施。レビューZIP SHA-256は `8e319185bf2375702bb09d6e703c7f9bdcf04216a800d03233142675da208df2`。
 - T610-20は7a〜7cとDRCの確認を合わせてPASS、T610-24はオフライン範囲PASS。計24/25群PASS。T610-25はPARTIAL。旧名補完、両アプリのvendor・版検査・配布更新、結果情報の伝達、料金・推論・応答差の説明を移行課題として保持し、8c・8dで関連事項を照合する。実サービス受理と将来の6.1.0配布物の起動は未検証。
 - 正式受入35/42件（83.3%）、未承認7件。Phase 7はIN_PROGRESS（4/5）、FW-610-7eはREADY / NOT_AUTHORIZED。公開rawはDISABLED。7eの実測、実API送信、アプリ改修、タグ・Release・配布は別途承認が必要。
+
+### 2026-12-26 ｜ FW-610-7e ACCEPTED / CLOSED
+
+基点 `d37faa07aac72653dbfe72c6aed540d3fb326d0e`。7eは別途承認されたモデルのみの実測枠。PREFLIGHT、CONTROL-PREFLIGHT、LUNA-LIVE-PREP、CORRECTIVE-R1はオフライン準備工程として受入。独立タスク数には加算しない。既存リポジトリ外の候補コードを利用し、本番コード・試験・依存関係の変更は0件。受入同期は本台帳のみ。
+
+- PREFLIGHTでは3社のSDK内部再試行・転送をMockで確認。CONTROL-PREFLIGHTとLUNA-LIVE-PREP/R1ではLunaの単回委譲、使い切り承認枠、期限、遅延応答と解放の競合制御をオフラインで確認。FINDING-01はR1で解消済み。実経路の物理HTTP回数・請求額の絶対上限は未証明。
+- 利用者が上限未証明を理解したうえでLunaの実API生成要求1回のみを2026-12-26に承認。自動再送禁止。専用資格情報なしの初期試行は起動・送信なし。その後Windows PowerShellで利用者が1回実行したと報告し、終了コード0、承認消費記録（10:45:50 JST、承認期限内）を照合。承認枠1/1消費済み、同一承認での再実行不可。
+- gpt-6-lunaのOpenAI直接指定character経路、stream=true、max_completion_tokens=256、reasoning_effort=noneという固定条件。success / completed / stop、期待本文OK一致、Gate入口1、拒否0、下位transport委譲1、session1、client1、解放完了、cleanupエラー0。SDK再試行設定0、redirect無効、trust_env=false。FWによる追加送信なし。結果のmockフィールドはLIVE時も下位transport委譲回数であり、物理HTTP回数ではない。
+- usage、実請求額、物理HTTP回数はいずれもUNKNOWN。参考費用0.000228 USDは入力1,000・課金出力256トークンの仮定であり実測額ではない。出力最大長、品質、全障害経路の物理通信・課金停止を保証しない。Gemini・Grok・rawの実サービス検証はNOT_RUN。
+- ChatGPT Web独立レビューでLE01〜05を5/5 PASS、追加修正不要。ZIP、manifest6件、承認JSON、消費記録、R1候補コード、前後manifestおよびGitHub mainを照合。親子プロセス・実コマンドラインを直接監視した記録はなく、利用者報告とコード・証跡による判定。Webによる再送・実測再実行なし。レビューZIP SHA-256は `76c5693a186699f2547e195f7fe87f37bedc9d4df43f15e7cfe5e10159168a5e`。R1レビューZIP SHA-256は `18dcefec29ac8c4af1a432df8ae774b392bd170602da53b563170b55870bac32`。候補コード SHA-256は `fc7283790ea5259e08599a562d966de99f309204852320622713612e79b33dc1`。
+- 全回帰は7dまでの1,205/1,205 PASSを維持（今回の受入同期では再実行しない）。公開API127名、FW 6.0.0 / Text Chat API 4.0、公開raw DISABLEDを維持。
+
+### 2026-12-26 ｜ Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5）
+
+7a Fake総合試験、7b旧版回帰比較、7c公開API・遅延import、7dアプリ呼び出し互換性、7e別承認Luna単回実測を各受入範囲で完了。受入試験25群のうち24群PASS（該当条件はオフライン範囲）、T610-25はPARTIALのまま。旧名補完・vendor・版検査・配布更新・結果情報の伝達・料金や推論・応答差の説明を8c・8d等の移行課題として保持。3アプリへの実装変更や配布物起動は未実施。
+
+正式受入36/42件（85.7%）、未承認6件。Phase 8およびFW-610-8aはREADY / NOT_AUTHORIZED。追加実API送信、公開raw有効化、アプリ改修、タグ・Release・配布は別途承認が必要。
