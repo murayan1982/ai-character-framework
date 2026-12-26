@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-26 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 IN_PROGRESS（1/4） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-26 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 IN_PROGRESS（2/4） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入37件（Phase 0〜7と8a、88.1%）、未承認5件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入38件（Phase 0〜7と8a・8b、90.5%）、未承認4件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -43,7 +43,7 @@
 | FW-610-7d | アプリ呼び出しの互換性検証 | ACCEPTED |
 | FW-610-7e | 別途承認されたモデルだけ実測 | ACCEPTED |
 | FW-610-8a | README・API一覧・契約文書の同期 | ACCEPTED |
-| FW-610-8b | 既存会話と長文生成の移行例 | NOT_AUTHORIZED |
+| FW-610-8b | 既存会話と長文生成の移行例 | ACCEPTED |
 | FW-610-8c | 配布候補の版・内容・ハッシュ照合 | NOT_AUTHORIZED |
 | FW-610-8d | 両アプリの移行案内と料金・動作差を記録。アプリ改修は別承認 | NOT_AUTHORIZED |
 | FW-610-9a | 差分と試験証跡の独立最終レビュー | NOT_AUTHORIZED |
@@ -798,3 +798,20 @@ df0e1421795ac13b283d39a6a86625d38a2cb8761a52ebd12efecbb6008fc7ed  docs/public_fa
 ```
 
 正式受入37/42件（88.1%）、未承認5件。Phase 8はIN_PROGRESS（1/4）、FW-610-8bはREADY / NOT_AUTHORIZED。24/25群PASS（各受入範囲）、T610-25 PARTIAL、公開raw DISABLED。8b移行例、8c配布候補・版・ハッシュ、8dアプリ移行案内、9a最終独立レビュー、9b個別承認後の公開を残す。追加実API送信、公開raw有効化、アプリ改修、タグ・Release・配布は別途承認が必要。
+
+### 2026-12-26 ｜ FW-610-8b ACCEPTED / CLOSED
+
+基点 `718b8df2230ecd2978f5a6883f208c61bf905e2f`。英語のテキスト生成移行ガイドを新設し、READMEにリンク1行を追加。AC-8b-01〜10を10/10受入、追加修正不要。本番コード、既存試験、依存関係、公開manifest、既存契約文書の変更なし。
+
+- 旧4位置引数・project_root、従来の会話・文字列結果、provider/model選択と出力上限、TextChatResult・usageの欠損、会話1,000と長文8,192の独立セッション、失敗時の採用判断と履歴・resetを説明。現行character例と将来raw例を区別し、公開raw DISABLED、直接指定限定・FW自動再送なし、JSON・シナリオ採用はアプリ責務と明記。
+- Windowsの変更前・最終版全回帰各1,205/1,205 PASS、失敗・エラー・skip・ID欠落・追加・重複なし。ID集合SHA-256 `96fa1304a7fd51df9ac323fe5d89e2c08d9fb7d00882295dd25277ee002e26f9`。公開Facade・manifest smoke PASS、liveのみ意図的SKIP。リンク7件、見出し7件、Python例10件の構文確認。現行例1〜9は実FWとFake SDKで検証し、将来例10は構文検査のみ。公開raw拒否時のSDK呼出0、実API送信0。
+- ChatGPT Web独立レビューでZIP・manifest38件、レビュー済み2文書、基点READMEの逆差分とGitHub原本blob、保護対象、リンク・構文、既存試験・Fake・通信遮断証跡を照合。最終判定10/10 PASS。Webで全回帰やFakeを再実行していない。レビューZIP SHA-256 `7851ca5b4950d11019531ee26b7066b9916503caec9ff1ab831f3a17da765897`。
+- 受入同期時の git diff --cached --check で移行ガイド194行目の末尾空白を検出。利用者承認のもと、Markdownの改行用空白2個を空行に置換し、リンク・Python例・本文の同一性を再確認。上記レビューZIPは修正前の証跡。修正前のガイドSHA-256は bd1c1df4632771d5f2172988b5dd2b67b7fde34ca5666fb2cab8018da4c41ea1。下記は同期対象のハッシュ。
+- 同期対象2文書のLF正規化SHA-256：
+
+```text
+f797cd53f51dd9d4a4f94f8b7c923ec31d0a2e89caad9bf6c4ad00054bbeb26e  README.md
+defa664b27e83207e466600e472df8f3258b9dc7505839b28dc25175c7c7619d  docs/v610_text_chat_migration.md
+```
+
+正式受入38/42件（90.5%）、未承認4件。Phase 8はIN_PROGRESS（2/4）、FW-610-8cはREADY / NOT_AUTHORIZED。24/25群PASS（各受入範囲）、T610-25 PARTIAL。現行source 6.0.0 / Text Chat API 4.0と目標6.1.0 / 4.1の区別を維持し、移行ガイドの版検査例と候補配布物の整合確認を8cに残す。8dアプリ移行案内、9a最終独立レビュー、9b個別承認後の公開は未着手。7e Luna単回実測の承認枠は消費済み、usage・実請求額・物理HTTP回数UNKNOWN、Gemini/Grok/raw LIVE NOT_RUN。追加実API送信、公開raw有効化、アプリ改修、タグ・Release・配布は別途承認が必要。

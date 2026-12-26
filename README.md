@@ -38,6 +38,7 @@ only. Future packages and application versions remain unverified.
 
 See the [public facade](docs/public_facade.md), [integration contract](docs/app_integration_contract.md),
 [API design](docs/v610_api_design.md) and [canonical API manifest](docs/v600_root_public_api_manifest.json).
+[Text chat migration guide](docs/v610_text_chat_migration.md)
 
 <!-- FW-RT6-14b-README-CURRENT:BEGIN -->
 ## Current v6.0.0 source status
