@@ -8,6 +8,37 @@ This project is a framework, not a finished consumer app.
 
 ---
 
+## Development status
+
+The latest published release is **v6.0.0**. The current development source
+still reports **6.0.0** and **Text Chat API 4.0**. The next candidate targets
+v6.1.0 and Text Chat API 4.1. The release record below describes the published
+version. The text chat notes here describe the development source after Phase 7.
+
+Phase 7 is closed. The [task list](docs/v610_tasklist.md) records 36/42 tasks
+accepted (85.7%), with Phase 8 awaiting acceptance. Of the 25 acceptance groups,
+24 passed within their stated scope, including offline checks. T610-25 remains
+PARTIAL. The 1,205/1,205 regression result comes from Phase 7d.
+
+The default character chat route tries Gemini first and can fall back to Grok.
+For direct calls, omitting the model selects gpt-6-luna for OpenAI,
+gemini-3.1-flash-lite for Google or grok-4.3 for xAI. An explicit legacy model
+such as gpt-4o-mini stays explicit. The default output limit is 1,000 tokens.
+The framework checks explicit limits against every candidate before building
+engines. Typed results expose a finish reason and optional usage. **Public raw
+mode is disabled.**
+
+For Phase 7e, the user reported one direct Luna character request. Independent
+review of the evidence passed all five acceptance checks (LE01-LE05). The result was success / completed /
+stop with an exact OK match, one lower transport delegation, SDK retries set
+to zero and redirects disabled. Usage, actual charges and physical HTTP count
+are UNKNOWN. The single approval was consumed and cannot be reused. Gemini,
+Grok and raw live checks were NOT_RUN. These results cover the tested request
+only. Future packages and application versions remain unverified.
+
+See the [public facade](docs/public_facade.md), [integration contract](docs/app_integration_contract.md),
+[API design](docs/v610_api_design.md) and [canonical API manifest](docs/v600_root_public_api_manifest.json).
+
 <!-- FW-RT6-14b-README-CURRENT:BEGIN -->
 ## Current v6.0.0 source status
 
@@ -278,14 +309,14 @@ else:
     print(result.public_error_code, result.safe_message)
 ```
 
-You can also select a provider and model directly:
+You can also select a provider and model directly. This example uses the current OpenAI default explicitly:
 
 ```python
 from framework import create_text_chat_session
 
 session = create_text_chat_session(
     provider="openai",
-    model="gpt-4o-mini",
+    model="gpt-6-luna",
 )
 
 print(session.ask("こんにちは。1文で短く返して。"))
@@ -296,7 +327,7 @@ Text chat sessions expose stable public metadata through `session.info`:
 ```python
 from framework import create_text_chat_session
 
-session = create_text_chat_session(provider="openai", model="gpt-4o-mini")
+session = create_text_chat_session(provider="openai", model="gpt-6-luna")
 
 print(session.info.preset)
 print(session.info.character_name)
@@ -321,7 +352,7 @@ For app-style integration, catch public facade errors at the application boundar
 from framework import FacadeError, create_text_chat_session
 
 try:
-    session = create_text_chat_session(provider="openai", model="gpt-4o-mini")
+    session = create_text_chat_session(provider="openai", model="gpt-6-luna")
     print(session.ask("Hello."))
 except FacadeError as e:
     print(f"Framework integration error: {e}")
@@ -446,7 +477,7 @@ python examples/minimal_app_text_chat.py
 With direct provider/model selection:
 
 ```powershell
-python examples/minimal_app_text_chat.py --provider openai --model gpt-4o-mini --message "こんにちは。1文で短く返して。"
+python examples/minimal_app_text_chat.py --provider openai --model gpt-6-luna --message "こんにちは。1文で短く返して。"
 ```
 
 ### Offline-safe error handling
@@ -460,37 +491,37 @@ This demonstrates public facade errors without calling an external LLM API.
 Optional live check:
 
 ```powershell
-python examples/app_error_handling.py --live --provider openai --model gpt-4o-mini
+python examples/app_error_handling.py --live --provider openai --model gpt-6-luna
 ```
 
 ### Streaming response example
 
 ```powershell
-python examples/app_streaming_text_chat.py --provider openai --model gpt-4o-mini --message "こんにちは。1文で短く返して。"
+python examples/app_streaming_text_chat.py --provider openai --model gpt-6-luna --message "こんにちは。1文で短く返して。"
 ```
 
 ### Reset example
 
 ```powershell
-python examples/app_reset_text_chat.py --provider openai --model gpt-4o-mini
+python examples/app_reset_text_chat.py --provider openai --model gpt-6-luna
 ```
 
 ### Session info example
 
 ```powershell
-python examples/app_session_info.py --provider openai --model gpt-4o-mini
+python examples/app_session_info.py --provider openai --model gpt-6-luna
 ```
 
 ### App-facing state/events example
 
 ```powershell
-python examples/app_state_events.py --provider openai --model gpt-4o-mini --message "こんにちは。1文で短く返して。"
+python examples/app_state_events.py --provider openai --model gpt-6-luna --message "こんにちは。1文で短く返して。"
 ```
 
 ### Interrupt boundary example
 
 ```powershell
-python examples/app_interrupt_text_chat.py --provider openai --model gpt-4o-mini
+python examples/app_interrupt_text_chat.py --provider openai --model gpt-6-luna
 ```
 
 `interrupt()` is a limited public boundary in v4.0.0. It does not guarantee provider-level hard cancellation, TTS queue cancellation, or realtime voice barge-in.
@@ -809,7 +840,7 @@ python scripts/smoke_app_sdk.py
 Live one-turn facade check:
 
 ```bash
-python scripts/smoke_public_facade.py --provider openai --model gpt-4o-mini --ask "こんにちは。短く返して"
+python scripts/smoke_public_facade.py --provider openai --model gpt-6-luna --ask "こんにちは。短く返して"
 ```
 
 Basic offline-safe example checks:

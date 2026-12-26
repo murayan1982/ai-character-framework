@@ -20,6 +20,49 @@ from framework import VoiceOutputRequest, create_voice_output_session
 
 Avoid importing directly from internal packages such as `core`, `runtime`, `llm`, `tts`, `stt`, or `live2d` for app-facing integrations.
 
+## Text chat compatibility in the development source
+
+These notes apply to the v6.1.0 candidate after Phase 7. The source still
+reports 6.0.0 and Text Chat API 4.0. The published v6.0.0 release has its
+own contract. The historical records below describe their original baselines.
+See the [public facade](public_facade.md#current-text-chat-contract) for the
+complete settings, result and error rules.
+
+Keep the original positional order of `preset`, `character_name`, `provider`
+and `model`. Pass `project_root` by keyword for preset and character resources.
+The optional keyword arguments `max_output_tokens` and `response_mode` default
+to `None` and `character`. Public raw is DISABLED and the factory rejects
+it before generation.
+
+Omitting the provider selects Gemini with Grok fallback, even if a model
+name is supplied. A direct OpenAI call with no model selects gpt-6-luna.
+An app that supplies gpt-4o-mini itself continues to request that model.
+Updating FW alone cannot change an app's explicit choice. The default
+1,000-token limit remains available without an explicit setting. Explicit
+limits require support across all candidates.
+
+The 18 fields of `TextChatSessionInfo` remain stable. Keep using `ask` for
+text and `ask_stream` for chunks. Use `ask_result` for a `TextChatResult` and
+check `is_completed` before using its text. Character replies can complete
+with a length or unknown finish reason. Check the outcome separately.
+
+The six original fields are `outcome`, `text`, `public_error_code`,
+`safe_message`, `retryable` and `public_metadata`. If a consumer expects
+exactly six keys, extract those keys explicitly. Both `fields` and `asdict`
+now include eight entries. For mixed versions, use
+`getattr(result, "finish_reason", "unknown")` and
+`getattr(result, "usage", None)`. Treat missing usage and missing counters
+as unknown. The added fields are keyword-only and leave the existing
+comparison, repr and hashing rules intact.
+
+Invalid settings raise `FacadeConfigError`. Unsupported settings raise
+`FacadeProviderError`. Legacy character construction without an explicit
+limit still maps ValueError to FacadeProviderError and propagates other
+construction exceptions. Standard engines classify failures using safe
+diagnostics. External LLMs retain exception identity for character `ask`
+and `ask_stream`. A retryable result does not authorize automatic retry.
+Existing event and interrupt behavior remains in effect.
+
 ## Session creation
 
 v4.0.0 keeps `create_text_chat_session()` as the stable public constructor for external app integration.
@@ -33,7 +76,7 @@ For direct provider mode:
 ```python
 session = create_text_chat_session(
     provider="openai",
-    model="gpt-4o-mini",
+    model="gpt-6-luna",
 )
 ```
 
@@ -104,7 +147,7 @@ In direct provider mode:
 ```python
 info.llm_mode == "direct_provider"
 info.provider == "openai"
-info.model == "gpt-4o-mini"
+info.model == "gpt-6-luna"
 info.route_name is None
 ```
 
@@ -115,6 +158,7 @@ External apps may rely on the following text session operations:
 ```python
 session.ask(text)
 session.ask_stream(text)
+session.ask_result(text)
 session.reset()
 session.interrupt()
 session.on_event(callback)
@@ -245,7 +289,7 @@ Catch public facade errors at the app boundary:
 
 ```python
 try:
-    session = create_text_chat_session(provider="openai", model="gpt-4o-mini")
+    session = create_text_chat_session(provider="openai", model="gpt-6-luna")
     response = session.ask("Hello.")
 except FacadeError as exc:
     print(f"Framework integration error: {exc}")

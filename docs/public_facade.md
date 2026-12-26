@@ -56,6 +56,125 @@ Use `main.py` or the preset run scripts for full runtime features such as voice 
 
 v5.0.0 adds a separate public voice output boundary through `create_voice_output_session()`. That boundary lets host apps request TTS output without importing `tts.voice_engine` or passing provider-specific secrets. It is not the full realtime voice runtime loop.
 
+## Current text chat contract
+
+This section describes the development source after Phase 7. The dated records
+below retain their original release context. The [canonical manifest](v600_root_public_api_manifest.json)
+lists 127 root exports, including 112 provider-neutral names and 15 lazy
+compatibility names. Importing the root leaves provider SDKs, secrets and
+external runtime components unloaded. Explicit access resolves the lazy names.
+
+Each list retains its own order. The SHA-256 input is each name followed by LF,
+encoded as UTF-8 in the listed order. Wildcard order is non-contractual.
+
+| List | SHA-256 |
+| --- | --- |
+| `V6_ROOT_PUBLIC_EXPORTS` and manifest | `4b0c5a17621879fac7bb9f82c85f1bb722ce36a46e534be1179b6ae3e985dbf0` |
+| `__all__` and `PUBLIC_API_NAMES` | `493469bad44a9aadf5a8c1698af53abb727d1975ae1a4e5272de4f8600ad037f` |
+
+### Session settings
+
+```python
+def create_text_chat_session(
+    preset=None, character_name=None, provider=None, model=None,
+    *, project_root=None, max_output_tokens=None, response_mode="character",
+) -> TextChatSession: ...
+```
+
+The first four arguments still accept positional calls. `project_root` locates
+preset and character resources. Provider configuration and credentials use
+their own resolution path. With no provider, character mode ignores even an
+explicit model and selects the `chat` route (Gemini primary, Grok fallback).
+A direct provider with no model selects the corresponding default below.
+
+| Provider | Default model | Explicit output limit |
+| --- | --- | --- |
+| openai | gpt-6-luna | 128,000 |
+| google (gemini) | gemini-3.1-flash-lite | 65,536, also for gemini-3.1-flash-lite-preview |
+| xai (grok) | grok-4.3 | 128,000, provisional FW limit |
+
+Luna uses reasoning effort `none`. The default Grok role `grok_fast` uses
+`none` and the internal `grok_reasoning` role uses `low`. The factory has no
+`reasoning_effort` argument. An explicit legacy model remains explicit.
+
+Omission or `None` keeps the legacy 1,000-token limit. Explicit values must
+be positive integers, excluding bool. Even an explicit 1,000 triggers capability
+checks. Every candidate must support the limit before any engine is created.
+The route therefore allows at most 65,536. Unsupported values are rejected
+without clamping. Check support before setting limits on older or unknown models.
+These FW bounds give no guarantee of service support, available tokens,
+reasoning consumption, generated length or cost.
+
+Only the exact strings `character` and `raw` are valid mode names. Invalid
+settings raise `FacadeConfigError` and unsupported capabilities raise
+`FacadeProviderError`. See [factory validation](../framework/facade.py),
+[settings](../framework/text_generation_settings.py), [capabilities](../llm/factory.py)
+and [catalog](../registry/llm.py).
+
+### Text results and events
+
+`ask(text)` returns a string, `ask_stream(text)` yields text chunks and
+`ask_result(text)` returns a `TextChatResult`. Character mode keeps its
+text-based success rule and existing fallback behavior. A usable reply can
+be completed with `length` or `unknown`. A finish reason records evidence
+about the final attempt. It does not replace the public outcome.
+
+The six positional fields remain `outcome`, `text`, `public_error_code`,
+`safe_message`, `retryable` and `public_metadata`. The keyword-only additions
+are `finish_reason` (default `unknown`) and `usage` (default `None`).
+`completed`, `failed` and `interrupted` retain their existing calls. The
+additions are excluded from equality, repr and hashing. Hashability still
+depends on the original values. Dataclass fields and asdict now expose eight
+entries.
+
+The root still exports `TextChatResult`. Import `TextChatUsage` and
+`TextChatFinishReason` from `framework.text_chat_result`. Reasons are
+`stop`, `length`, `refused`, `content_filter`, `interrupted`, `error` and
+`unknown`. Attempt state and provider evidence are evaluated separately.
+Refusal, filtering, conflicting evidence and tool-only output cannot establish
+a normal stop.
+
+Usage retains the last valid observation for each of `input_tokens`,
+`output_tokens` and `total_tokens` from the final attempt alone. Zero is
+valid. Missing values, negative values, bool and other non-integers become
+`None`. If all are missing, `usage` is `None`. The framework neither sums
+cumulative reports nor adds reasoning twice, estimates missing totals or
+combines fallback attempts and costs. Unknown usage stays unknown.
+
+Standard engines use classified public errors and fixed safe diagnostics.
+Character calls to external LLMs preserve exception identity for `ask` and
+`ask_stream`. Result and error notifications follow the existing session
+lifecycle. Interrupt requests are cooperative. `retryable` describes the
+failure and grants no automatic resend. Third-party logs, physical disconnection
+and billing termination are outside the guarantee. See [results](../framework/text_chat_result.py),
+[finish evidence](../framework/_text_finish_reason.py) and [usage](../framework/_text_usage.py).
+
+### Public raw capability and internal design
+
+**Public raw is DISABLED.** The normal factory rejects raw before generation
+for all three providers. Public enablement and version changes require separate
+approval.
+
+The following rules describe the internal design verified offline. Live raw
+behavior remains untested. A direct provider is required. There are zero or
+one FW attempts, with no automatic resend, provider switch or downgrade to
+character. SDK retries are separate. This places no bound on HTTP or billing
+counts.
+
+The framework holds the complete unprocessed UTF-8 body up to 16 MiB
+(16,777,216 bytes). This limits body size only. Publication requires a normal
+stop, nonblank text, natural termination, release and committed history.
+Oversize, failed and interrupted attempts contribute no body. Streaming
+yields the entire successful text once and no text on non-success. Only
+successful history is committed. Reset and close isolate prior history.
+Gemini performs no additional summary.
+
+A nonblank stop can complete. Length gives `failed`, refusal gives `rejected`
+and content filtering gives `blocked`. Unknown termination, exceptions and
+incomplete output give `failed`. Interrupt or reset gives `interrupted`.
+Close gives the public error code `session_closed`. See the [result policy](../framework/_text_result_policy.py)
+and the 4d and 6b records in the [task list](v610_tasklist.md) for competing conditions.
+
 ## Public API
 
 ### `create_text_chat_session()`
@@ -84,7 +203,7 @@ As of v2.4.0, the facade also accepts direct provider/model selection:
 ```python
 session = create_text_chat_session(
     provider="openai",
-    model="gpt-4o-mini",
+    model="gpt-6-luna",
 )
 ```
 
@@ -178,14 +297,14 @@ python scripts/smoke_voice_output_artifact_result_contract.py
 chat session.
 
 ```python
-session = create_text_chat_session(provider="openai", model="gpt-4o-mini")
+session = create_text_chat_session(provider="openai", model="gpt-6-luna")
 
 print(session.info.provider)
 print(session.info.model)
 print(session.info.output_language_code)
 ```
 
-The info object is a `TextChatSessionInfo` instance.
+The info object is a `TextChatSessionInfo` instance with 18 fields.
 
 Fields:
 
@@ -240,7 +359,7 @@ This is a minimal streaming facade. Provider-specific emotion metadata is intent
 For an app-oriented streaming example, run:
 
 ```powershell
-python examples/app_streaming_text_chat.py --provider openai --model gpt-4o-mini --message "こんにちは。1文で短く返して。"
+python examples/app_streaming_text_chat.py --provider openai --model gpt-6-luna --message "こんにちは。1文で短く返して。"
 ```
 
 The example prints chunks as they arrive and keeps the app code limited to public
@@ -323,7 +442,7 @@ Current text session states include:
 For a small app-facing example, run:
 
 ```powershell
-python examples/app_state_events.py --provider openai --model gpt-4o-mini
+python examples/app_state_events.py --provider openai --model gpt-6-luna
 ```
 
 ## Public errors
@@ -334,7 +453,7 @@ The facade exposes public error classes so application code can catch framework 
 from framework import FacadeError, create_text_chat_session
 
 try:
-    session = create_text_chat_session(provider="openai", model="gpt-4o-mini")
+    session = create_text_chat_session(provider="openai", model="gpt-6-luna")
     print(session.ask("Hello."))
 except FacadeError as e:
     print(f"Framework integration error: {e}")
@@ -355,7 +474,7 @@ Public error classes:
 Use this example when you want to see the simplest app-style streaming loop:
 
 ```powershell
-python examples/app_streaming_text_chat.py --provider openai --model gpt-4o-mini
+python examples/app_streaming_text_chat.py --provider openai --model gpt-6-luna
 ```
 
 It demonstrates this shape:
@@ -364,7 +483,7 @@ It demonstrates this shape:
 from framework import FacadeError, create_text_chat_session
 
 try:
-    session = create_text_chat_session(provider="openai", model="gpt-4o-mini")
+    session = create_text_chat_session(provider="openai", model="gpt-6-luna")
     for chunk in session.ask_stream("Hello. Please answer briefly."):
         print(chunk, end="", flush=True)
 except FacadeError as e:
@@ -377,7 +496,7 @@ Use this example when your app needs a user-facing "new conversation" or
 "clear chat" action:
 
 ```powershell
-python examples/app_reset_text_chat.py --provider openai --model gpt-4o-mini
+python examples/app_reset_text_chat.py --provider openai --model gpt-6-luna
 ```
 
 It demonstrates this shape:
@@ -386,7 +505,7 @@ It demonstrates this shape:
 from framework import FacadeError, create_text_chat_session
 
 try:
-    session = create_text_chat_session(provider="openai", model="gpt-4o-mini")
+    session = create_text_chat_session(provider="openai", model="gpt-6-luna")
     print(session.ask("Hello. Please answer briefly."))
     session.reset()
     print(session.ask("Start a new short greeting."))
@@ -404,7 +523,7 @@ Use this example when your app needs to inspect public session metadata and
 capability flags:
 
 ```powershell
-python examples/app_session_info.py --provider openai --model gpt-4o-mini
+python examples/app_session_info.py --provider openai --model gpt-6-luna
 ```
 
 ### App-facing state/events example
@@ -413,7 +532,7 @@ Use this example when your app needs to observe text session events or state
 changes:
 
 ```powershell
-python examples/app_state_events.py --provider openai --model gpt-4o-mini
+python examples/app_state_events.py --provider openai --model gpt-6-luna
 ```
 
 ### Interrupt example
@@ -422,7 +541,7 @@ Use this example when your app needs to request interruption through the public
 text session boundary:
 
 ```powershell
-python examples/app_interrupt_text_chat.py --provider openai --model gpt-4o-mini
+python examples/app_interrupt_text_chat.py --provider openai --model gpt-6-luna
 ```
 
 `interrupt()` is a limited public boundary in v4.0.0. It does not guarantee
@@ -445,7 +564,7 @@ The default mode is offline-safe. It intentionally demonstrates:
 You can also use the same example for an optional live turn after setting API keys:
 
 ```powershell
-python examples/app_error_handling.py --live --provider openai --model gpt-4o-mini
+python examples/app_error_handling.py --live --provider openai --model gpt-6-luna
 ```
 
 External apps should normally catch `FacadeError` at the framework boundary, and
@@ -491,7 +610,7 @@ python examples/minimal_app_text_chat.py
 With provider/model override:
 
 ```powershell
-python examples/minimal_app_text_chat.py --provider openai --model gpt-4o-mini --message "こんにちは。1文で短く返して。"
+python examples/minimal_app_text_chat.py --provider openai --model gpt-6-luna --message "こんにちは。1文で短く返して。"
 ```
 
 The example shows this shape:
@@ -501,7 +620,7 @@ from framework import FacadeError, create_text_chat_session
 
 class MinimalTextChatApp:
     def __init__(self):
-        self._session = create_text_chat_session(provider="openai", model="gpt-4o-mini")
+        self._session = create_text_chat_session(provider="openai", model="gpt-6-luna")
 
     @property
     def session_info(self):
@@ -542,7 +661,7 @@ python scripts/smoke_public_facade.py --ask "こんにちは。短く返して"
 Optional live LLM check using direct provider mode:
 
 ```powershell
-python scripts/smoke_public_facade.py --provider openai --model gpt-4o-mini --ask "こんにちは。短く返して"
+python scripts/smoke_public_facade.py --provider openai --model gpt-6-luna --ask "こんにちは。短く返して"
 ```
 
 Minimal direct facade example:
@@ -566,25 +685,25 @@ python examples/app_error_handling.py
 Provider-selected app-style example:
 
 ```powershell
-python examples/minimal_app_text_chat.py --provider openai --model gpt-4o-mini
+python examples/minimal_app_text_chat.py --provider openai --model gpt-6-luna
 ```
 
 Session info example:
 
 ```powershell
-python examples/app_session_info.py --provider openai --model gpt-4o-mini
+python examples/app_session_info.py --provider openai --model gpt-6-luna
 ```
 
 App-facing state/events example:
 
 ```powershell
-python examples/app_state_events.py --provider openai --model gpt-4o-mini
+python examples/app_state_events.py --provider openai --model gpt-6-luna
 ```
 
 Interrupt boundary example:
 
 ```powershell
-python examples/app_interrupt_text_chat.py --provider openai --model gpt-4o-mini
+python examples/app_interrupt_text_chat.py --provider openai --model gpt-6-luna
 ```
 
 Voice output app integration example:

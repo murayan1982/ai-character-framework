@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-26 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-26 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 IN_PROGRESS（1/4） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入36件（Phase 0〜7、85.7%）、未承認6件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入37件（Phase 0〜7と8a、88.1%）、未承認5件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -42,7 +42,7 @@
 | FW-610-7c | 公開API一覧・遅延import検証 | ACCEPTED |
 | FW-610-7d | アプリ呼び出しの互換性検証 | ACCEPTED |
 | FW-610-7e | 別途承認されたモデルだけ実測 | ACCEPTED |
-| FW-610-8a | README・API一覧・契約文書の同期 | NOT_AUTHORIZED |
+| FW-610-8a | README・API一覧・契約文書の同期 | ACCEPTED |
 | FW-610-8b | 既存会話と長文生成の移行例 | NOT_AUTHORIZED |
 | FW-610-8c | 配布候補の版・内容・ハッシュ照合 | NOT_AUTHORIZED |
 | FW-610-8d | 両アプリの移行案内と料金・動作差を記録。アプリ改修は別承認 | NOT_AUTHORIZED |
@@ -780,3 +780,21 @@ FWのv6.0.0タグ解決先A `61e15f62d1ecc5faee016abae82200f8de56c5dd` と7c受�
 7a Fake総合試験、7b旧版回帰比較、7c公開API・遅延import、7dアプリ呼び出し互換性、7e別承認Luna単回実測を各受入範囲で完了。受入試験25群のうち24群PASS（該当条件はオフライン範囲）、T610-25はPARTIALのまま。旧名補完・vendor・版検査・配布更新・結果情報の伝達・料金や推論・応答差の説明を8c・8d等の移行課題として保持。3アプリへの実装変更や配布物起動は未実施。
 
 正式受入36/42件（85.7%）、未承認6件。Phase 8およびFW-610-8aはREADY / NOT_AUTHORIZED。追加実API送信、公開raw有効化、アプリ改修、タグ・Release・配布は別途承認が必要。
+
+### 2026-12-26 ｜ FW-610-8a ACCEPTED / CLOSED
+
+基点 `e65f9234e55f6228504874f6ae4d89370f7cb439`。README、公開Facade契約、アプリ統合契約の3文書を現行開発ソースと同期し、AC-8a-01〜12を12/12受入。CORRECTIVE-R1（FINDING-01：READMEのLE01〜05表記不備）もACCEPTED / CLOSED、FINDING-01はRESOLVED。独立タスク数には加算しない。本番コード・既存試験・依存・公開manifest・他設計文書の変更なし。
+
+- 既定モデル、明示出力上限、公開署名、TextChatResult 8項目と旧6位置引数、終了理由・usage、公開API127名（112＋15）と遅延import、SessionInfo 18項目を同期。characterの既存成功判定・fallback・例外互換性を維持。内部rawのオフライン契約と公開raw DISABLEDを区別。
+- 最新公開版v6.0.0、現行source 6.0.0 / Text Chat API 4.0と目標6.1.0 / 4.1を区別。7eのLuna限定単回実測、usage・実請求額・物理HTTP回数UNKNOWN、Gemini/Grok/raw LIVE NOT_RUNを維持。過去の受入履歴・公開記録不変。
+- Windows初回8aの変更前・変更後・最終版全回帰各1,205/1,205 PASS、試験ID欠落・重複なし。公開Facade・manifest smoke PASS、liveのみ意図的SKIP。追加リンク16件、追加・変更Python例14件の構文検査合格。禁止通信検出・実API送信0件。R1はREADMEの1行のみ修正し、既存全回帰・smoke証跡を照合、再実行なし。
+- ChatGPT Web独立レビューでZIP・ハッシュ、基点差分の逆適用とGitHub原本blob、旧記録の保存、リンク、Python例14件の構文、試験ログ・ID集合を独立照合。R1では初回版からの指定1行置換と他のバイト不変、他2文書および既存証跡5ファイルの完全一致を確認。Webでの全回帰再実行なし。最終判定12/12 PASS。
+- 初回レビューZIP SHA-256 `c369df9acfdeb6d0a305006d91830784b0f631ab3f2ddcf548b6540a1e010221`。R1レビューZIP SHA-256 `f03c45b052e85800bda826d2f0c66e787d15e2a5c7d402d4540e2f892f4da6eb`。レビュー済み3文書のLF正規化SHA-256：
+
+```text
+567db06d6482d699e9020f9b3e30dfa4be1865244efc27dfe67dd7c9efff2917  README.md
+df0e1421795ac13b283d39a6a86625d38a2cb8761a52ebd12efecbb6008fc7ed  docs/public_facade.md
+779b3baa24fd6f40602c7eee91ddfb31159265faa80502c11772d28f194d44b7  docs/app_integration_contract.md
+```
+
+正式受入37/42件（88.1%）、未承認5件。Phase 8はIN_PROGRESS（1/4）、FW-610-8bはREADY / NOT_AUTHORIZED。24/25群PASS（各受入範囲）、T610-25 PARTIAL、公開raw DISABLED。8b移行例、8c配布候補・版・ハッシュ、8dアプリ移行案内、9a最終独立レビュー、9b個別承認後の公開を残す。追加実API送信、公開raw有効化、アプリ改修、タグ・Release・配布は別途承認が必要。
