@@ -9,6 +9,8 @@ See the [public facade](public_facade.md#current-text-chat-contract),
 [app integration contract](app_integration_contract.md),
 [API design](v610_api_design.md) and [acceptance records](v610_tasklist.md).
 For a complete character example, see [streaming text chat](../examples/app_streaming_text_chat.py).
+For vendor pins, model settings and cost examples, see the
+[DesktopMina and VoiceMystery migration guide](v610_application_migration.md).
 
 The Python snippets share imports and helper functions from earlier sections. Reading a snippet performs no generation. In a configured application,
 calling `ask`, iterating `ask_stream` or calling `ask_result` can send a
@@ -243,6 +245,11 @@ whether a VoiceMystery case is acceptable.
 
 The 7e evidence covers one successful direct Luna character request. Usage,
 actual charges and physical HTTP count are UNKNOWN. Gemini, Grok and raw live
-checks were NOT_RUN. T610-25 remains PARTIAL. Legacy-name defaults, vendor
-updates, version checks, distribution and app-specific cost explanations
-remain for 8c and 8d.
+checks were NOT_RUN. T610-25 passed within its offline simulation and migration
+documentation scope; actual app adoption remains unverified.
+
+As of 2026-12-27, Phase 8c verified the private candidate offline, including
+1,223 passing tests on the extracted framework and a separate wheel check.
+The application guide records the model and cost differences. Formal release,
+app vendor and version updates, and validation of the packaged apps still
+require separate approval. Neither app has adopted this candidate through 8c.

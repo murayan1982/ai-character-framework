@@ -14,10 +14,11 @@ The latest published release is **v6.0.0**. The current development source
 reports **6.1.0** and **Text Chat API 4.1**. This candidate is unpublished. The release record below describes the published
 version. The text chat notes here describe the development source after Phase 7.
 
-Phase 7 is closed. Phase 8 is in progress (2/4). The [task list](docs/v610_tasklist.md) records 38/42 tasks
-accepted (90.5%). Of the 25 acceptance groups,
-24 passed within their stated scope, including offline checks. T610-25 remains
-PARTIAL. The 1,205/1,205 regression result comes from Phase 7d.
+Phases 7 and 8 are closed. See the [task list](docs/v610_tasklist.md) for current
+progress and acceptance totals. All 25 acceptance groups passed within their
+stated scope, including offline checks. T610-25 passed the simulated migration
+and documentation checks; actual app adoption remains unverified.
+The 1,205/1,205 regression result comes from Phase 7d.
 
 The default character chat route tries Gemini first and can fall back to Grok.
 For direct calls, omitting the model selects gpt-6-luna for OpenAI,
@@ -37,7 +38,8 @@ only. Future packages and application versions remain unverified.
 
 See the [public facade](docs/public_facade.md), [integration contract](docs/app_integration_contract.md),
 [API design](docs/v610_api_design.md) and [canonical API manifest](docs/v600_root_public_api_manifest.json).
-[Text chat migration guide](docs/v610_text_chat_migration.md)
+[Text chat migration guide](docs/v610_text_chat_migration.md) ·
+[DesktopMina and VoiceMystery migration, model selection and costs](docs/v610_application_migration.md)
 
 <!-- FW-RT6-14b-README-CURRENT:BEGIN -->
 ## Published v6.0.0 release record

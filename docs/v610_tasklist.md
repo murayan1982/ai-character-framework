@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-27 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 IN_PROGRESS（3/4） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-27 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 COMPLETED / ACCEPTED / CLOSED（4/4） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入39件（Phase 0〜7と8a〜8c、92.9%）、未承認3件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入40件（Phase 0〜8、95.2%）、未承認2件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -45,7 +45,7 @@
 | FW-610-8a | README・API一覧・契約文書の同期 | ACCEPTED |
 | FW-610-8b | 既存会話と長文生成の移行例 | ACCEPTED |
 | FW-610-8c | 配布候補の版・内容・ハッシュ照合 | ACCEPTED |
-| FW-610-8d | 両アプリの移行案内と料金・動作差を記録。アプリ改修は別承認 | NOT_AUTHORIZED |
+| FW-610-8d | 両アプリの移行案内と料金・動作差を記録。アプリ改修は別承認 | ACCEPTED |
 | FW-610-9a | 差分と試験証跡の独立最終レビュー | NOT_AUTHORIZED |
 | FW-610-9b | 個別承認後の公開とタグ・配布物照合 | NOT_AUTHORIZED |
 
@@ -853,3 +853,22 @@ f277c84790099f9e061c07c2ef5fc98af972a83abcadaab3f0a7430adfd6cf06  tests/test_v61
 ```
 
 正式受入39/42件（92.9%）、未承認3件。Phase 8はIN_PROGRESS（3/4）、FW-610-8dはREADY / NOT_AUTHORIZED。24/25群PASS（各受入範囲）、T610-25はPARTIAL。現候補は受入同期前の基点・台帳を含む私的検証物であり、正式配布物との全バイト一致を保証しない。OBS-01（formal modeの固定基点・対象表の再審査と更新）は9aに残す。8dの移行案内、9a最終独立レビュー、9b個別承認後の公開を残す。7e Luna character単回承認枠消費済み、usage・実請求額・物理HTTP回数UNKNOWN、Gemini/Grok/raw LIVE NOT_RUN。追加実API送信、資格情報取得、公開raw有効化、アプリ改修、正式ビルド、タグ・Release・配布は別途承認が必要。
+
+## 2026-12-27 ｜ FW-610-8d 正式受入・Phase 8 CLOSE
+
+基点 `5882111c9723133e7c6da64cefec54b021dbe28b`。8d文書実装はAC-8d-01〜10の独立レビュー10/10 PASS、FINDINGなし。DesktopMina・VoiceMysteryの固定ソースと7d既存証跡、公式料金・提供終了予定、移行・復旧手順を照合。レビューZIP 455,104 bytes、59件、manifest 58件、SHA-256 `274e2ade8b2700aebdd99112218b5f92a404a3cfc7b6c6c8595822373301824f`。
+
+Windowsの8d全回帰1,223/1,223 PASS、失敗・エラー・skip・ID欠落/追加/重複0、Facade・manifest・version smoke PASS、liveのみ意図的SKIP、通信遮断自己試験12拒否、本試験DENY 0。Web独立レビューは成功IDをログから再抽出し指定集合（LF SHA-256 `c86004fe4dcf7d3bd6e018ddff878f1a2eda6277e2b4a207ad1783445e2f9ed5`）に一致、4文書差分を固定基点に適用して全バイト一致、旧10 Python例不変、公式資料再確認。Webでは全回帰を再実行していない。同期は状態表記・台帳だけの確定と既存証跡再照合であり、回帰・smoke・アプリ試験・候補ビルドの新規実行ではない。
+
+T610-25は7d模擬試験（未指定・空白・明示・他社モデル欠落、3会話ロール1,000・生成のみ8,192、raw内部Fake）と8d移行文書（両アプリの旧名設定、料金・推論・応答差、正式SHA確認を含む導入・復旧手順）を合わせて所定範囲PASS。25/25群PASS（各受入範囲）。実アプリ改修・正式配布物起動・実ゲーム採用・実サービス一般検証は未実施。公開raw DISABLED。7e Luna character単回承認枠消費済み、usage・実請求額・物理HTTP回数UNKNOWN、Gemini/Grok/raw LIVE NOT_RUN。
+
+レビュー時4文書と状態同期後のLF SHA-256（他の文書内容は不変）：
+
+| ファイル | レビュー時 | 同期後 |
+|---|---|---|
+| `README.md` | `1d11cce67e77c6728760e49f56d9924bc66f09672b0da82713592b970b6b4e88` | `03513ef81b0541b630780b52eb18b3173e9e1cd06f9fe5d81cf41401be16728b` |
+| `docs/v610_text_chat_migration.md` | `a5623871a09f423692fd4d8fd8d4b3f8f258b764686f5ea8ab2698f983722f4e` | `ba9b1fb242503ac83871b6d9307965ad0f79463db55ec041979541ced0cd89c4` |
+| `docs/release_notes_v6.1.0.md` | `5aa4ebb94cab6389d42223227dd8692ea346e10a7c65e0ae6fae91579a563d40` | `8290c6c7476cc646922cfb0a7b920156ae0767af8526a5111df2dcb3008eadba` |
+| `docs/v610_application_migration.md` | `b299f050e8879e9437dd86c4a0363752ac6b1d680ad80f138ce7b23c8bf8600e` | `860047e4bd1c1d7850ab812fd4f7013e40b12fd26fabf520aa9966da4c628317` |
+
+Phase 8（8a〜8d）COMPLETED / ACCEPTED / CLOSED（4/4）。正式受入40/42（95.2%）、未承認2件。FW-610-9a READY / NOT_AUTHORIZED、FW-610-9b NOT_AUTHORIZED。8c私的候補・検証wheelのハッシュは正式配布物のハッシュではない。OBS-01（formal modeの基点・対象表再審査と固定）を9aに残す。正式ビルド・タグ・Release・配布・アプリ改修・公開raw有効化・追加実API送信・資格情報取得は別途承認。source 6.1.0 / Text Chat API 4.1、最新公開版6.0.0を維持。
