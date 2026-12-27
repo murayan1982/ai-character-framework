@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from enum import Enum
 from types import MappingProxyType
 
+from .version import TEXT_CHAT_API_VERSION
+
 
 class StandaloneSessionKind(str, Enum):
     """Public session boundaries covered by FW-RT6-11a."""
@@ -53,7 +55,7 @@ class CompatibilityWarningMode(str, Enum):
 
 _CONTRACT_VERSION_BY_KIND = MappingProxyType(
     {
-        StandaloneSessionKind.TEXT_CHAT: "4.0",
+        StandaloneSessionKind.TEXT_CHAT: TEXT_CHAT_API_VERSION,
         StandaloneSessionKind.VOICE_INPUT: "5.2.0",
         StandaloneSessionKind.VOICE_OUTPUT: "v5.lazy_provider_adapter",
         StandaloneSessionKind.MOTION: "5.5.0",
@@ -190,7 +192,9 @@ class SessionCompatibilityProfile:
             raise ValueError(
                 "non-realtime standalone sessions must use v5_standalone"
             )
-        if contract_version != _CONTRACT_VERSION_BY_KIND[kind]:
+        if contract_version != _CONTRACT_VERSION_BY_KIND[kind] and not (
+            kind is StandaloneSessionKind.TEXT_CHAT and contract_version == "4.0"
+        ):
             raise ValueError("contract_version must match the frozen session contract")
         if execution_owner != _EXECUTION_OWNER_BY_KIND[kind]:
             raise ValueError("execution_owner must reuse the existing public session")

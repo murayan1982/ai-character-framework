@@ -58,7 +58,8 @@ v5.0.0 adds a separate public voice output boundary through `create_voice_output
 
 ## Current text chat contract
 
-This section describes the development source after Phase 7. The dated records
+This section describes the unpublished 6.1.0 candidate and Text Chat API 4.1.
+The latest published release is v6.0.0. The dated records
 below retain their original release context. The [canonical manifest](v600_root_public_api_manifest.json)
 lists 127 root exports, including 112 provider-neutral names and 15 lazy
 compatibility names. Importing the root leaves provider SDKs, secrets and
@@ -71,6 +72,9 @@ encoded as UTF-8 in the listed order. Wildcard order is non-contractual.
 | --- | --- |
 | `V6_ROOT_PUBLIC_EXPORTS` and manifest | `4b0c5a17621879fac7bb9f82c85f1bb722ce36a46e534be1179b6ae3e985dbf0` |
 | `__all__` and `PUBLIC_API_NAMES` | `493469bad44a9aadf5a8c1698af53abb727d1975ae1a4e5272de4f8600ad037f` |
+
+New text compatibility profiles use 4.1. Restoring a saved text profile with
+4.0 preserves that value. Other text versions are rejected.
 
 ### Session settings
 

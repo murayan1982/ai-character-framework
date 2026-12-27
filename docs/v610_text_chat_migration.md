@@ -1,7 +1,7 @@
 # Text chat migration guide
 
-**Latest published release** v6.0.0. The development source reports **6.0.0 /
-Text Chat API 4.0**. Version **v6.1.0 / 4.1** is the target. **Public raw is
+**Latest published release** v6.0.0. The development source reports **6.1.0 /
+Text Chat API 4.1**. The candidate is unpublished. **Public raw is
 DISABLED.** This guide describes the development source before release. It
 is not a guide to a released v6.1.0 package.
 
@@ -80,8 +80,7 @@ with create_text_chat_session(provider="openai", max_output_tokens=1000) as chat
 
 Before using new keywords, check the installed signature and the documented
 capabilities of the exact build. The example takes a deployment decision
-`supports_luna_limit` from that review. Version strings alone cannot
-distinguish the development source from the published build. A signature
+`supports_luna_limit` from that review. Check the exact build and its capabilities before using new settings. A signature
 cannot establish raw availability. Stop on incompatible installations.
 
 ```python
@@ -91,7 +90,7 @@ from framework.version import TEXT_CHAT_API_VERSION
 
 def require_compatible_build(supports_luna_limit):
     params = inspect.signature(framework.create_text_chat_session).parameters
-    if (framework.__version__, TEXT_CHAT_API_VERSION) != ("6.0.0", "4.0"):
+    if (framework.__version__, TEXT_CHAT_API_VERSION) != ("6.1.0", "4.1"):
         raise RuntimeError("Check the installed text chat contract.")
     if not supports_luna_limit or any(
         name not in params or params[name].kind != inspect.Parameter.KEYWORD_ONLY
@@ -99,6 +98,9 @@ def require_compatible_build(supports_luna_limit):
     ):
         raise RuntimeError("This build lacks the required generation support.")
 ```
+
+New text compatibility profiles use 4.1. Restoring a saved 4.0 text profile
+preserves 4.0. Other text versions are rejected.
 
 The root retains 127 exports. `TextChatResult` is available there.
 Use the result module for the two additional types on the development source.

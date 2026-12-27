@@ -11,12 +11,11 @@ This project is a framework, not a finished consumer app.
 ## Development status
 
 The latest published release is **v6.0.0**. The current development source
-still reports **6.0.0** and **Text Chat API 4.0**. The next candidate targets
-v6.1.0 and Text Chat API 4.1. The release record below describes the published
+reports **6.1.0** and **Text Chat API 4.1**. This candidate is unpublished. The release record below describes the published
 version. The text chat notes here describe the development source after Phase 7.
 
-Phase 7 is closed. The [task list](docs/v610_tasklist.md) records 36/42 tasks
-accepted (85.7%), with Phase 8 awaiting acceptance. Of the 25 acceptance groups,
+Phase 7 is closed. Phase 8 is in progress (2/4). The [task list](docs/v610_tasklist.md) records 38/42 tasks
+accepted (90.5%). Of the 25 acceptance groups,
 24 passed within their stated scope, including offline checks. T610-25 remains
 PARTIAL. The 1,205/1,205 regression result comes from Phase 7d.
 
@@ -41,7 +40,7 @@ See the [public facade](docs/public_facade.md), [integration contract](docs/app_
 [Text chat migration guide](docs/v610_text_chat_migration.md)
 
 <!-- FW-RT6-14b-README-CURRENT:BEGIN -->
-## Current v6.0.0 source status
+## Published v6.0.0 release record
 
 | Item | Current truth |
 | --- | --- |

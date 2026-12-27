@@ -620,7 +620,7 @@ class BoundaryTests(unittest.TestCase):
         for name in ("TextChatUsage", "TextChatFinishReason"):
             self.assertFalse(hasattr(framework, name))
         self.assertIs(framework.TextChatResult, TextChatResult)
-        self.assertEqual((FRAMEWORK_SOURCE_VERSION, TEXT_CHAT_API_VERSION), ("6.0.0", "4.0"))
+        self.assertEqual((FRAMEWORK_SOURCE_VERSION, TEXT_CHAT_API_VERSION), ("6.1.0", "4.1"))
         self.assertEqual(tuple(f.name for f in fields(framework.TextChatSessionInfo)), (
             "preset", "character_name", "input_language_code", "output_language_code", "llm_mode",
             "provider", "model", "route_name", "api_version", "session_type", "supports_streaming",

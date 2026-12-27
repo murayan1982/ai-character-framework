@@ -102,7 +102,7 @@ class SessionCompatibilityControlBTests(unittest.TestCase):
 
     def test_four_standalone_sessions_return_canonical_profiles(self) -> None:
         expected = (
-            (StandaloneSessionKind.TEXT_CHAT, "4.0", "TextChatSession"),
+            (StandaloneSessionKind.TEXT_CHAT, "4.1", "TextChatSession"),
             (StandaloneSessionKind.VOICE_INPUT, "5.2.0", "VoiceInputSession"),
             (
                 StandaloneSessionKind.VOICE_OUTPUT,
@@ -310,7 +310,7 @@ class SessionCompatibilityControlBTests(unittest.TestCase):
     def test_public_version_labels_are_frozen(self) -> None:
         self.assertEqual(
             framework.TextChatSessionInfo.__dataclass_fields__["api_version"].default,
-            "4.0",
+            "4.1",
         )
         self.assertEqual(
             framework.VoiceInputSessionInfo.__dataclass_fields__["api_version"].default,

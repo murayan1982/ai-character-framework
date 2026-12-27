@@ -613,7 +613,7 @@ class RawHistoryTests(unittest.TestCase):
         self.assertEqual(len(set(PUBLIC_API_NAMES)), 127)
         self.assertEqual(len(fields(TextChatResult)), 8)
         self.assertEqual(len(fields(facade.TextChatSessionInfo)), 18)
-        self.assertEqual((FRAMEWORK_SOURCE_VERSION, TEXT_CHAT_API_VERSION), ("6.0.0", "4.0"))
+        self.assertEqual((FRAMEWORK_SOURCE_VERSION, TEXT_CHAT_API_VERSION), ("6.1.0", "4.1"))
         subprocess.run([sys.executable, "-B", "-c",
                         "import framework, sys; assert not set(('openai','google.genai',"
                         "'config.secrets','dotenv')).intersection(sys.modules)"], check=True, timeout=15)

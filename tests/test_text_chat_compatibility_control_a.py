@@ -82,7 +82,7 @@ class TextChatCompatibilityControlATests(unittest.TestCase):
                 "supports_live2d",
             ),
         )
-        self.assertEqual(TextChatSessionInfo.__dataclass_fields__["api_version"].default, "4.0")
+        self.assertEqual(TextChatSessionInfo.__dataclass_fields__["api_version"].default, "4.1")
 
     def test_internal_turn_context_correlates_session_turn_and_generation(self) -> None:
         session = TextChatSession(_FakeLLM(), _info())

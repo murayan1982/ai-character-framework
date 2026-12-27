@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-26 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 IN_PROGRESS（2/4） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-27 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 IN_PROGRESS（3/4） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入38件（Phase 0〜7と8a・8b、90.5%）、未承認4件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入39件（Phase 0〜7と8a〜8c、92.9%）、未承認3件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -44,7 +44,7 @@
 | FW-610-7e | 別途承認されたモデルだけ実測 | ACCEPTED |
 | FW-610-8a | README・API一覧・契約文書の同期 | ACCEPTED |
 | FW-610-8b | 既存会話と長文生成の移行例 | ACCEPTED |
-| FW-610-8c | 配布候補の版・内容・ハッシュ照合 | NOT_AUTHORIZED |
+| FW-610-8c | 配布候補の版・内容・ハッシュ照合 | ACCEPTED |
 | FW-610-8d | 両アプリの移行案内と料金・動作差を記録。アプリ改修は別承認 | NOT_AUTHORIZED |
 | FW-610-9a | 差分と試験証跡の独立最終レビュー | NOT_AUTHORIZED |
 | FW-610-9b | 個別承認後の公開とタグ・配布物照合 | NOT_AUTHORIZED |
@@ -815,3 +815,41 @@ defa664b27e83207e466600e472df8f3258b9dc7505839b28dc25175c7c7619d  docs/v610_text
 ```
 
 正式受入38/42件（90.5%）、未承認4件。Phase 8はIN_PROGRESS（2/4）、FW-610-8cはREADY / NOT_AUTHORIZED。24/25群PASS（各受入範囲）、T610-25 PARTIAL。現行source 6.0.0 / Text Chat API 4.0と目標6.1.0 / 4.1の区別を維持し、移行ガイドの版検査例と候補配布物の整合確認を8cに残す。8dアプリ移行案内、9a最終独立レビュー、9b個別承認後の公開は未着手。7e Luna単回実測の承認枠は消費済み、usage・実請求額・物理HTTP回数UNKNOWN、Gemini/Grok/raw LIVE NOT_RUN。追加実API送信、公開raw有効化、アプリ改修、タグ・Release・配布は別途承認が必要。
+
+### 2026-12-27 ｜ FW-610-8c ACCEPTED / CLOSED
+
+基点 `213fdd82a4a31501321685cb0181588d0e3fa732`。配布候補の版・内容・ハッシュ照合を受入。PREFLIGHT、IMPLEMENTATION、CANDIDATE-PREP、CANDIDATE-BUILD、CORRECTIVE-R1〜R3はACCEPTED / CLOSED（補助工程、独立タスク数には加算しない）。FINDING-01〜03はRESOLVED。実装範囲はM15/A6/D0の21ファイル、受入同期は本台帳を加えるのみ。
+
+- AC-8c-01〜12、CP01〜08、CB01〜10、最終R3-01〜08を受入。現行source 6.1.0 / Text Chat API 4.1、最新公開版6.0.0。canonical互換性プロファイル4.1、旧4.0の明示復元・値保持、他版維持。公開API127名（112＋15）、両順序SHA、旧4位置引数、TextChatResult 8項目・旧6位置引数、SessionInfo 18項目、遅延import、公開raw DISABLEDを維持。版更新以外の既存生成動作・依存関係の変更なし。
+- Windowsで既存1,205件と新規18件を含む全回帰1,223/1,223 PASS、失敗・エラー・skip・ID欠落・追加・重複0。最終ID集合SHA-256 `c86004fe4dcf7d3bd6e018ddff878f1a2eda6277e2b4a207ad1783445e2f9ed5`。R3は既存隔離展開D2で全回帰1回（55.016秒）、公開Facade・manifest・新版metadataの3 smoke各1回Exit 0、liveのみ意図的SKIP。公開raw拒否時Fake Engine生成0。通信遮断自己試験は両venv各12拒否、子孫伝播確認、本試験DENY 0、実API送信0。
+- 固定plan SHA-256 `6e866d38cbe6d0dc9ff57d79f0c69e120c5204904fb4678e3b2a11f3c9fdccfa`。680パス中677収録（21 overlay＋656固定Git blob、条件付7件含む）、3除外。候補A/BはR1で各1回生成し全バイト一致。各2,186,580 bytes、SHA-256 `e493090abef3de93f41e84f3f9655020ad7930c851653bb71e205316c6807701`。sidecar各110 bytes、SHA-256 `d275baaa5f002f0b7502da50a7a7c6862304a19db388e74bdcc3bf580feaa200`。R2 checker A/B各Exit 0、全677件の隔離展開一致。最大圧縮比約9.864対1。
+- 初回はGit子環境の未継承で停止（FINDING-01）、R1は公開loaderの展開ガード拒否（FINDING-02）、R2は補助copy.pyによる標準Lib衝突（FINDING-03）。R3で補助名とimport出自、固定loaderの包装ガードを検証し解消。候補A/B・checker・展開の再実行なし。D2・W2・旧部分展開14件不変。新W3は677件コピー後、既存wheel専用Development/venvでbuild_wheel 1回Exit 0。検証専用 `ai_character_framework-6.1.0-py3-none-any.whl` 333,485 bytes、SHA-256 `8ac1d73ef520e978153f2319b971c4eb6af13317c2dad7dc39a62d9b252f2017`。106ソース/データ＋dist-info 5件、METADATA Name ai-character-framework / Version 6.1.0、CRC・RECORD 111件合格。W3の元677件不変、生成物221ファイル・27ディレクトリはW3内限定。検証wheelは配布しない。
+- ChatGPT Web独立レビューPASS。IMPLEMENTATIONの18/18抽出試験と21実体、PREPの固定入力677、R1候補Aの実ZIP全677、R2の展開証跡、R3のZIP/manifest442件・固定入力12件・継承証跡、D2/W2/W3記録、成功ログからのexact 1,223 ID、ガード監査、GitHub mainを照合。wheelの106期待パス及び各ハッシュを候補Aと比較し、dist-info 5実体・RECORD全111件のハッシュ/サイズ/集合を確認。wheel本体/B本体はWebで再取得・再生成しておらず、Windowsの実生成・比較記録で補完。Web側でR3の全回帰・smokeは再実行していない。補助処理の失敗履歴を保全。R3 8/8、CB 10/10 PASS、追加修正不要。
+- レビューZIP SHA-256：IMPLEMENTATION `be86e60a95d8aaa29108857a06cd6b2a496186c24d05d482f1c48617afc9d495`、PREP `1120bd296445c794222c16ea972938bcdd8c40cbb432c37d8ee4fc992838a1cc`、BUILD `217d630306d158733acea89621cafe95fff0e092fbcc78248e7dbfec953d259a`、R1 `adb7d59798ce06ebf59ad8fc0296252cdaf3a3b92a493ae3e2542c28175df654`、R2 `bb4b18a00060ada3a002cb2231de890db56bc114b0eae7b1d9a595d58e8bbc4c`、R3 `4f244047ae0f00bbb66f7d4fad760e8bf59b89138c201af7a68db2a82499615c`。
+- レビュー済み21ファイルのLF正規化SHA-256：
+
+```text
+0461c2ad9d537eebc5d6de65b9e8be4a7467be126cf675aec5de4f5afcfb137d  framework/version.py
+22bf0540da92c409cd40ac1f79c1dfee1a07f66d15af646833c1d7027caa1162  framework/session_compatibility.py
+1bad7f7945c44b96acdd86c9f67c4cf579ec6655c3f4ab05475d366c553aeb16  README.md
+41bc23e65190140f7041d1363a0a4a5967e53152bb83e47d2d3f1fd36b399213  docs/public_facade.md
+ebc590e91e4384262b3772590996cf82c8998f13face3fde81eb9fcde5082bfa  docs/app_integration_contract.md
+78fa498371f67c5d8446eda6cf09cf109b0387190fe6be22ead1b7f872dc9c13  docs/v610_text_chat_migration.md
+1ac365eefaf5e7df1486cd991286cf603919c880bf5b46685ae651d40ebe7b57  scripts/smoke_public_facade.py
+e3056e8f6da6092ca1dbd5d94aa0d6cd88de13792eab4b759a5e9ab75daeb054  tests/test_raw_text_generation.py
+834e8d263bfe8b2bb188d3ad33214ba2075611db456a950a98ec121fc73f3814  tests/test_raw_text_history.py
+e35e74001e85a6d4971ce828dfea5dbabe56f84f6594f75fab56b57c919ffe06  tests/test_session_compatibility_control_a.py
+4523b107580d01f91aaa4c7378519787e7873598c3babe17b09b272b90b1a7b9  tests/test_session_compatibility_control_b.py
+273e2777a01bef738c298d190c6d7acb70b61ca9ea4fb834b8e6b33faf77cd71  tests/test_text_chat_compatibility_control_a.py
+1d92dd17e4d25e2ac8f1d37566f8f88ad50586dca13144b0cb8ef338d81ed38a  tests/test_text_chat_compatibility_control_b.py
+ad1d51b91e60d86bbd3f3762287076013edcdcbcdb049372d4cec228e5c7e1d8  tests/test_text_chat_compatibility_control_c.py
+3c71dbfdc0c427bfc8b6e4c4fbb3954106f54fd7a29764c4bced8be397a4a4ca  tests/test_text_chat_result_integration.py
+ee43ec6ce53436b8b19d96c79e0df0192df6f192d01fd098dbac47ad99c39b37  docs/release_notes_v6.1.0.md
+0fcf34bf16592a1324e634daa6340e1452f476992c3a8c433c616a4b960da49d  docs/v610_deterministic_release.md
+49fe4203be6adb91bd381cb42a37db1d79462e1113acb03ac9866088d36c052f  scripts/build_v610_release_package.py
+1285d3a54b3188ee6d7743229683e70908981896b8d6efab1f7ff1968db6e5f7  scripts/check_v610_release_package.py
+aa3c0c8b929262b4e4b1ba1d747f7dfc2b3fce802bfe00c9237ccae7cdffc8c7  scripts/smoke_v610_version_metadata.py
+f277c84790099f9e061c07c2ef5fc98af972a83abcadaab3f0a7430adfd6cf06  tests/test_v610_release_package.py
+```
+
+正式受入39/42件（92.9%）、未承認3件。Phase 8はIN_PROGRESS（3/4）、FW-610-8dはREADY / NOT_AUTHORIZED。24/25群PASS（各受入範囲）、T610-25はPARTIAL。現候補は受入同期前の基点・台帳を含む私的検証物であり、正式配布物との全バイト一致を保証しない。OBS-01（formal modeの固定基点・対象表の再審査と更新）は9aに残す。8dの移行案内、9a最終独立レビュー、9b個別承認後の公開を残す。7e Luna character単回承認枠消費済み、usage・実請求額・物理HTTP回数UNKNOWN、Gemini/Grok/raw LIVE NOT_RUN。追加実API送信、資格情報取得、公開raw有効化、アプリ改修、正式ビルド、タグ・Release・配布は別途承認が必要。

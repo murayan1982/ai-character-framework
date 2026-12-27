@@ -288,7 +288,7 @@ class TextChatCompatibilityControlCTests(unittest.TestCase):
 
     def test_public_surface_and_info_shape_remain_unchanged(self) -> None:
         self.assertEqual(len(framework.__all__), 127)
-        self.assertEqual(TextChatSessionInfo.__dataclass_fields__["api_version"].default, "4.0")
+        self.assertEqual(TextChatSessionInfo.__dataclass_fields__["api_version"].default, "4.1")
         self.assertTrue(hasattr(TextChatSession, "interrupt_result"))
         self.assertIn("InterruptRequest", framework.__all__)
         self.assertIn("InterruptResult", framework.__all__)
