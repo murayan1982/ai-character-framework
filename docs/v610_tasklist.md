@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-27 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 COMPLETED / ACCEPTED / CLOSED（4/4） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-27 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 COMPLETED / ACCEPTED / CLOSED（4/4） · Phase 9 IN_PROGRESS（1/2） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入40件（Phase 0〜8、95.2%）、未承認2件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入41件（Phase 0〜8完了、Phase 9 1/2、97.6%）、未承認1件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -46,7 +46,7 @@
 | FW-610-8b | 既存会話と長文生成の移行例 | ACCEPTED |
 | FW-610-8c | 配布候補の版・内容・ハッシュ照合 | ACCEPTED |
 | FW-610-8d | 両アプリの移行案内と料金・動作差を記録。アプリ改修は別承認 | ACCEPTED |
-| FW-610-9a | 差分と試験証跡の独立最終レビュー | NOT_AUTHORIZED |
+| FW-610-9a | 差分と試験証跡の独立最終レビュー | ACCEPTED |
 | FW-610-9b | 個別承認後の公開とタグ・配布物照合 | NOT_AUTHORIZED |
 
 ## 受入試験案
@@ -872,3 +872,30 @@ T610-25は7d模擬試験（未指定・空白・明示・他社モデル欠落�
 | `docs/v610_application_migration.md` | `b299f050e8879e9437dd86c4a0363752ac6b1d680ad80f138ce7b23c8bf8600e` | `860047e4bd1c1d7850ab812fd4f7013e40b12fd26fabf520aa9966da4c628317` |
 
 Phase 8（8a〜8d）COMPLETED / ACCEPTED / CLOSED（4/4）。正式受入40/42（95.2%）、未承認2件。FW-610-9a READY / NOT_AUTHORIZED、FW-610-9b NOT_AUTHORIZED。8c私的候補・検証wheelのハッシュは正式配布物のハッシュではない。OBS-01（formal modeの基点・対象表再審査と固定）を9aに残す。正式ビルド・タグ・Release・配布・アプリ改修・公開raw有効化・追加実API送信・資格情報取得は別途承認。source 6.1.0 / Text Chat API 4.1、最新公開版6.0.0を維持。
+
+## 2026-12-27 ｜ FW-610-9a 正式受入・最終独立レビュー
+
+基点 C `472148ded66138773de5f6a81af92b2824a110c0`。9a-PREFLIGHT、9a-FORMAL-POLICY、9a-FINAL-VERIFICATION は ACCEPTED / CLOSED。PF01〜09、FORMAL-POLICYの独立6条件、FV01〜10の独立レビューはいずれもPASS。OBS-01（旧formal mode固定基点・配布対象制約）は設計・実装およびオフライン検証範囲でRESOLVED。v6.0.0正式タグとの差分は調査時28コミット・69パス、要件・試験マトリクス50項目（FR16、NFR9、T25）。候補モードの既存契約を維持し、正式入力を最終同期コミット F（Cの唯一の直接子、指定M5、681パス）に固定する外部承認方式を採用。Fの値・tree・正式manifest・承認ハッシュは同期後に独立照合し、9bで個別承認する。自己参照による循環固定は行わない。
+
+| レビュー証跡 | bytes / entries | SHA-256 |
+|---|---|---|
+| 9a-PREFLIGHT | 266,599 / 26 | `7a4e6cc28e34c7c2fe3232d1960dc2028a2afe5cc0416e3cc825af9a953c4541` |
+| 9a-FORMAL-POLICY | 260,825 / 42 | `a18ad743b84e6450228838260b0c099fee47a5d02a7378a174fecf9376a352c4` |
+| 9a-FINAL-VERIFICATION | 545,941 / 77 | `91fd750f744a667a8559ed2391b8261514b9e3ca62d084e9eaf38a34a9f14c59` |
+
+WindowsのFORMAL-POLICYは既存15＋追加18＝33/33 PASS（205 subTest）。Webは隔離した合成試験33/33を独立実行し、681/678の合成集合と正式契約を確認（Linux環境の版検査のみ試験内差替え、実F・正式入力・正式ビルドは未検証）。FINAL-VERIFICATIONは既存1,223＋追加18＝1,241/1,241 PASS、fail/error/skip/ID欠落・追加・重複0、旧828を含む。成功ID集合LF SHA-256 `1d037eb5f34c6155f15a9fc7b21bbd01ffe3ca73fcc78ada4aeeaf4d3cb3d940`。3 smoke PASS、実LLM確認のみ意図的SKIP。通信遮断自己試験12拒否、子孫伝播、本検証DENY0。Web独立レビューはログ・ID・証跡再集計であり全回帰の再実行ではない。準備時の固定公開loader blobコピーは初回自動承認拒否で未実行、利用者の限定承認後に固定blobを1回コピーしハッシュ確認、終了時はstatのみ確認。ローカル秘密実体の読み取りなし。今回の受入同期も既存証跡照合のみで、試験・smoke・候補生成・checker・展開・wheelは再実行しない。
+
+公開API127名（112＋15）、manifest順とwildcard順をそれぞれ維持、TextChatResult 8項目・旧6位置引数、SessionInfo 18項目、factory旧4位置＋3キーワード専用、source6.1.0 / Text Chat API4.1／legacy4.0明示復元、最新公開版6.0.0、SDK遅延import、公開raw DISABLED（Engine生成前拒否）を確認。25/25群PASS（各受入範囲）、T610-25は模擬試験・移行文書に限定。7e Luna character単回承認枠消費済み、usage・実請求額・物理HTTP回数UNKNOWN、Gemini/Grok/raw LIVE NOT_RUN。実サービス一般検証・アプリ改修・実ゲーム採用・正式配布物起動は未実施。
+
+正式対象案は681パス中678件（通常671、条件付き7、除外3）、path TAB decision LFのSHA-256 `2c579f6efc68370cdcf4a2d5ccdead44deeb9b91a4d28208c34cb56d5b0c6e4b`。条件付き収録は固定OIDの静的審査済みだが正式収録承認は9bに残す。承認・manifestは外部固定、承認元の真正性・一意性・期限・失効は独立ゲートで照合する。CLIのハッシュ一致は署名・remote認証の保証ではない。旧候補A/Bおよび検証wheelは私的検証物であり正式配布物ではない。
+
+レビュー済み4ファイルのLF SHA-256（受入同期では変更しない）：
+
+| ファイル | SHA-256 |
+|---|---|
+| `docs/v610_deterministic_release.md` | `174b4dc5eabb68c49d99fea91f79f22add89e6c75a372356bd980f2bd5ccea71` |
+| `scripts/build_v610_release_package.py` | `15eef0251dbf1ac936c1425b70731e22d17a7de83bc6b6e0ecfd8068bb8197c0` |
+| `scripts/check_v610_release_package.py` | `3e7e3d23fd37f74d75bd0e323a0090b5fbd78076baf2987d19189fffe0841ef6` |
+| `tests/test_v610_release_package.py` | `ae2eea18de54a0043b086933433569959cfded546888e18ed7aed691042db8f5` |
+
+FW-610-9a ACCEPTED / CLOSED。正式受入41/42（97.6%）、未承認1件、Phase 9 IN_PROGRESS（1/2）。FW-610-9b READY / NOT_AUTHORIZED。正式入力固定・正式ビルド・checker・展開・wheel・正式配布物検証・タグ・Release・配布・アプリ改修・追加実API送信・資格情報取得・公開raw有効化は別途承認。今回の同期では公開せず、最新公開版6.0.0を維持する。
