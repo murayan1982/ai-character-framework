@@ -156,6 +156,16 @@ class _StoredVoiceArtifact:
     record: VoiceArtifactRecord
 
 
+def _write_content(stream: BinaryIO, content: bytes | Iterable[bytes]) -> None:
+    chunks = (content,) if isinstance(content, (bytes, bytearray, memoryview)) else content
+    for chunk in chunks:
+        if not isinstance(chunk, (bytes, bytearray, memoryview)):
+            raise TypeError("voice artifact content chunks must be bytes-like")
+        data = bytes(chunk)
+        if data and stream.write(data) != len(data):
+            raise OSError("Incomplete voice artifact write.")
+
+
 class FileVoiceArtifactStore:
     """Framework-local file-backed reference store.
 
@@ -187,35 +197,29 @@ class FileVoiceArtifactStore:
         with self._lock:
             self._root.mkdir(parents=True, exist_ok=True)
             path = self._root / f"{artifact_id}{suffix}"
+            # A failed exclusive open does not confer ownership of the name.
+            stream = path.open("xb")
             try:
-                with path.open("xb") as stream:
-                    if isinstance(content, (bytes, bytearray, memoryview)):
-                        stream.write(bytes(content))
-                    else:
-                        for chunk in content:
-                            if not isinstance(chunk, (bytes, bytearray, memoryview)):
-                                raise TypeError("voice artifact content chunks must be bytes-like")
-                            if chunk:
-                                stream.write(bytes(chunk))
+                with stream:
+                    _write_content(stream, content)
+                ref = VoiceArtifactRef.from_id(
+                    str(artifact_id),
+                    audio_format=normalized_format,
+                    content_type=content_type,
+                    expires_at=expires_at,
+                    public_metadata={"ownership": "framework"},
+                )
+                self._records[artifact_id] = _StoredVoiceArtifact(
+                    path=path,
+                    record=VoiceArtifactRecord(ref=ref),
+                )
+                return ref
             except Exception:
                 try:
                     path.unlink(missing_ok=True)
                 except OSError:
                     pass
                 raise
-
-            ref = VoiceArtifactRef.from_id(
-                str(artifact_id),
-                audio_format=normalized_format,
-                content_type=content_type,
-                expires_at=expires_at,
-                public_metadata={"ownership": "framework"},
-            )
-            self._records[artifact_id] = _StoredVoiceArtifact(
-                path=path,
-                record=VoiceArtifactRecord(ref=ref),
-            )
-            return ref
 
     def resolve(
         self,

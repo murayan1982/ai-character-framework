@@ -729,7 +729,7 @@ class RawTests(unittest.TestCase):
         self.assertEqual(tuple(framework.__all__), PUBLIC_API_NAMES)
         self.assertEqual(len(set(PUBLIC_API_NAMES)), 127)
         self.assertEqual(len(fields(facade.TextChatSessionInfo)), 18)
-        self.assertEqual((FRAMEWORK_SOURCE_VERSION, TEXT_CHAT_API_VERSION), ("6.1.0", "4.1"))
+        self.assertEqual((FRAMEWORK_SOURCE_VERSION, TEXT_CHAT_API_VERSION), ("6.1.1", "4.1"))
         self.assertEqual([f.name for f in fields(TextChatResult)], [
             "outcome", "text", "public_error_code", "safe_message", "retryable",
             "public_metadata", "finish_reason", "usage"])

@@ -146,3 +146,41 @@ False
 The Framework synthesis stage may bind an opaque artifact reference to its
 lifecycle `GenerationId` after provider synthesis returns. Generation identity is
 not passed into the provider adapter.
+
+## v6.1.1 standalone session lifetime
+
+Only the producing VoiceOutputSession may enter open_artifact(ref) and call
+delete_artifact(ref). A successful handoff or failure is committed once under
+the session lock. Close before that point produces session_closed with neither
+an audio URL nor a reference. Close after that point preserves the committed
+result. Existing readers may finish; no new entry or deletion is allowed.
+
+The session fixes its store at the first eligible request. The location order
+is explicit artifact_dir, FRAMEWORK_VOICE_OUTPUT_ARTIFACT_DIR, the project
+temporary voice_output directory, then the framework temporary directory.
+Relative locations are made absolute at acceptance. The provider gate is
+checked again before execution. A revoked gate does not create directories or
+invoke the SDK. A directory is shared unless the operator has arranged
+exclusive use. Never sweep a shared directory.
+
+The operator must provide stable object identities and coordinate changes to
+the storage directory. Windows uses file identifiers and handle deletion.
+POSIX requires directory-relative, non-following operations and cooperative
+exclusion: a generic name check followed by unlink cannot guarantee atomic
+comparison against uncoordinated external changes. Detected replacement,
+identity uncertainty and unconfirmed handle release prevent deletion. These
+controls are not isolation against hostile code in the same process.
+
+For undelivered files the originating request owns recovery. Only a transient
+failure with confirmed identity permits one immediate retry. Final failure
+emits a non-sensitive diagnostic through framework.audio.voice_output with
+a correlation number, category and attempt count. The number is not a path
+or access token. No persistent recovery queue is retained. Residual files
+may remain after failed recovery, lost diagnostics or process termination.
+The host is not tasked with deleting unknown files. An operator may dispose
+of a dedicated directory after confirming ownership and quiescence; shared
+files require independent ownership evidence.
+
+Direct adapter injection and Realtime generation binding, invalidation and
+host playback remain separate. The standalone methods grant no Realtime
+access rights.

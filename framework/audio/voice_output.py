@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Mapping
+from threading import Lock
+from typing import TYPE_CHECKING, BinaryIO, ContextManager, Mapping
 
 from ..version import VOICE_OUTPUT_BOUNDARY_VERSION
 
@@ -237,6 +238,10 @@ class VoiceOutputSession:
         self._default_voice_profile_id = default_voice_profile_id
         self._real_tts_enabled = real_tts_enabled
         self._artifact_dir = artifact_dir
+        self._lock = Lock()
+        self._artifact_store = None
+        self._cleanup_count = 0
+        self._last_cleanup = None
         self._fw_public_closed = False
         self._last_close_result: SessionCloseResult | None = None
 
@@ -297,19 +302,21 @@ class VoiceOutputSession:
             build_session_close_plan,
         )
 
-        if self._fw_public_closed:
-            self._last_close_result = SessionCloseResult.already_closed(
+        with self._lock:
+            if self._fw_public_closed:
+                self._last_close_result = SessionCloseResult.already_closed(
+                    public_metadata={"boundary": "voice_output"}
+                )
+                return
+            self._fw_public_closed = True
+            self._artifact_store = None
+            plan = build_session_close_plan(
                 public_metadata={"boundary": "voice_output"}
             )
-            return
-        self._fw_public_closed = True
-        plan = build_session_close_plan(
-            public_metadata={"boundary": "voice_output"}
-        )
-        self._last_close_result = _runtime_close_result(
-            plan,
-            public_metadata={"boundary": "voice_output"},
-        )
+            self._last_close_result = _runtime_close_result(
+                plan,
+                public_metadata={"boundary": "voice_output"},
+            )
 
     def dispose(self) -> None:
         """Compatibility alias for ``close()``."""
@@ -350,7 +357,7 @@ class VoiceOutputSession:
         )
 
         if not normalized.text.strip():
-            return VoiceOutputResult(
+            return self._finish(normalized, None, VoiceOutputResult(
                 request_state="rejected",
                 audio_ready=False,
                 audio_format=_normalize_audio_format(
@@ -361,16 +368,110 @@ class VoiceOutputSession:
                     "boundary": "voice_output",
                     "reason": "empty_text",
                 },
-            )
+            ))
 
-        from framework.audio._provider_adapter import create_voice_output_adapter
-
-        adapter = create_voice_output_adapter(
-            real_tts_enabled=self._real_tts_enabled,
-            project_root=self._project_root,
-            artifact_dir=self._artifact_dir,
+        from ._artifact_access import _Request, _Store
+        from ._provider_adapter import (
+            _voice_output_artifact_dir, create_voice_output_adapter, resolve_provider_status,
         )
-        return adapter.synthesize(normalized)
+
+        status = resolve_provider_status(real_tts_enabled=self._real_tts_enabled)
+        eligible = (status.real_tts_enabled and status.provider_configured
+                    and status.provider_execution_allowed
+                    and _normalize_audio_format(normalized.requested_audio_format) == "mp3")
+        operation = None
+        try:
+            with self._lock:
+                if self._fw_public_closed:
+                    return _voice_output_closed_result(normalized)
+                if eligible:
+                    if self._artifact_store is None:
+                        root = _voice_output_artifact_dir(self._project_root, self._artifact_dir)
+                        self._artifact_store = _Store(root.expanduser().absolute())
+                    operation = _Request(self._artifact_store, self._real_tts_enabled)
+            if operation is not None:
+                operation.backend.location.preflight()
+            adapter = create_voice_output_adapter(
+                real_tts_enabled=self._real_tts_enabled,
+                project_root=self._project_root,
+                artifact_dir=self._artifact_dir,
+                artifact_store=operation,
+            )
+            if self.is_closed:
+                result = _voice_output_closed_result(normalized)
+            elif operation is None and self._newly_enabled(normalized):
+                # A change in the gate cannot turn an unreserved request into a live one.
+                result = self._failure(normalized)
+            else:
+                result = adapter.synthesize(normalized)
+            if not isinstance(result, VoiceOutputResult):
+                result = self._failure(normalized)
+            if result.audio_artifact_ref is not None and (
+                    operation is None or operation.ref is not result.audio_artifact_ref):
+                result = self._failure(normalized)
+            if operation is not None and operation.owned is not None and result.is_generated and (
+                    result.audio_artifact_ref is None):
+                result = self._failure(normalized)
+        except Exception:
+            result = self._failure(normalized)
+        return self._finish(normalized, operation, result)
+
+    def _newly_enabled(self, request):
+        from ._provider_adapter import resolve_provider_status
+
+        if _normalize_audio_format(request.requested_audio_format) != "mp3":
+            return False
+        current = resolve_provider_status(real_tts_enabled=self._real_tts_enabled)
+        return current.provider_configured and current.provider_execution_allowed
+
+    @staticmethod
+    def _failure(request):
+        return VoiceOutputResult(
+            request_state="failed", audio_format=_normalize_audio_format(request.requested_audio_format),
+            message="Voice output generation failed inside the FW provider boundary.",
+            public_metadata={"boundary": "voice_output", "reason": "provider_generation_failed"},
+        )
+
+    def _finish(self, request, operation, result):
+        with self._lock:
+            closed = self._fw_public_closed
+            if operation is not None:
+                operation.finish(result, closed)
+            if closed:
+                result = _voice_output_closed_result(request)
+        if operation is not None:
+            operation.release(self)
+        return result
+
+    def _diagnose(self, correlation, outcome, attempts, *, delivered=False):
+        from ._artifact_access import _LOG
+
+        recovered = outcome in ("absent", "deleted")
+        event = "voice_artifact_cleanup_recovered" if recovered else "voice_artifact_cleanup_failed"
+        with self._lock:
+            self._cleanup_count += 1
+            self._last_cleanup = (outcome, correlation)
+        try:
+            _LOG.log(
+                20 if recovered else 30, event,
+                extra={"correlation": correlation, "undelivered": not delivered,
+                       "classification": outcome, "attempts": attempts, "may_remain": not recovered},
+            )
+        except Exception:
+            # A host logging handler must not change the already committed result.
+            pass
+
+    def open_artifact(self, artifact: VoiceArtifactRef) -> ContextManager[BinaryIO]:
+        """Enter a read-only context for an artifact delivered by this session."""
+        from ._artifact_access import _ReaderContext
+
+        return _ReaderContext(self, artifact)
+
+    def delete_artifact(self, artifact: VoiceArtifactRef) -> bool:
+        """Delete a delivered artifact if no reader or other deletion holds it."""
+        from ._artifact_access import _delete
+
+        return _delete(self, artifact)
 
 
 # Alias kept small and readable for app code that thinks in terms of synthesis.

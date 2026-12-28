@@ -288,6 +288,41 @@ Voice output results use an app-facing artifact handoff contract:
 - `audio_artifact_ref` is an opaque FW-owned artifact reference.
 - generated audio should expose exactly one of `audio_url` or `audio_artifact_ref`.
 
+### v6.1.1 standalone artifact access
+
+An open VoiceOutputSession can read and delete the opaque VoiceArtifactRef it
+delivered. Use the same session for both operations. A shared storage directory
+does not share ownership. The registered ID is authoritative; reconstructed
+references with that ID work, but supplied metadata cannot change the record.
+A URL is a separate handoff and is not an artifact reference.
+
+* open_artifact(artifact: VoiceArtifactRef) returns a single-use context
+  manager. Entry checks the session, type, ownership and file identity.
+  Its binary stream supports read, read1, readinto, readinto1, readline,
+  readlines, peek, iteration, seek, tell, readable, seekable, writable,
+  isatty, flush, close, mode and closed. The stream is read-only. The raw
+  file, buffer, name and descriptor are private. detach, fileno, write,
+  writelines and truncate raise UnsupportedOperation.
+* Each reader has its own cursor. Manual close and context exit invalidate
+  the stream. The reservation lasts until context exit, even after manual
+  close. Reading after invalidation raises ValueError. A reader admitted
+  before session close may finish. A context merely created before close
+  cannot enter later.
+* delete_artifact(artifact: VoiceArtifactRef) returns True only for a
+  successful removal. It returns False for an active reader, another
+  deletion, an unknown, foreign, missing, replaced or deleted artifact,
+  and removal failure. Retry an ordinary failure while the session is open.
+  Unconfirmed handle release prevents deletion.
+* Entry and deletion reject closed sessions with RuntimeError and wrong
+  types with TypeError, in that order. Entry raises FileNotFoundError for
+  unavailable references and OSError for I/O or unverified identity.
+  FW-generated errors omit internal paths and provider data.
+
+Finish reading and explicitly delete before closing. Close is idempotent and
+does not wait for synthesis or erase delivered files. An undelivered artifact
+from a request overtaken by close is recovered by FW; the result has no audio.
+See voice_output_artifact_result_contract.md for recovery and deployment limits.
+
 The helper properties `audio_handoff_kind`, `has_audio_handoff`, and `is_generated` let app code inspect the handoff without parsing provider details. See `voice_output_artifact_result_contract.md` and run:
 
 ```powershell

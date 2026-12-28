@@ -240,6 +240,10 @@ class ElevenLabsVoiceOutputAdapter:
                 },
             )
 
+        if getattr(self._artifact_store, "_session_request", False):
+            current = resolve_provider_status(real_tts_enabled=self._artifact_store.real_tts_enabled)
+            if not current.provider_configured:
+                return UnavailableVoiceOutputAdapter(status=current).synthesize(request)
         if not _resolve_provider_execution_allowed():
             return VoiceOutputResult(
                 request_state="skipped",
@@ -362,17 +366,21 @@ class ElevenLabsVoiceOutputAdapter:
         return FileVoiceArtifactStore(self._resolve_artifact_dir())
 
     def _resolve_artifact_dir(self) -> Path:
-        if self._artifact_dir is not None:
-            return self._artifact_dir
+        return _voice_output_artifact_dir(self._project_root, self._artifact_dir)
 
-        env_dir = os.getenv(_ARTIFACT_DIR_ENV, "").strip()
-        if env_dir:
-            return Path(env_dir).expanduser()
 
-        if self._project_root is not None:
-            return self._project_root / "temp" / "voice_output"
+def _voice_output_artifact_dir(project_root: Path | None, artifact_dir: str | Path | None) -> Path:
+    if artifact_dir is not None:
+        return artifact_dir
 
-        return Path(tempfile.gettempdir()) / "ai-character-framework" / "voice_output"
+    env_dir = os.getenv(_ARTIFACT_DIR_ENV, "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser()
+
+    if project_root is not None:
+        return project_root / "temp" / "voice_output"
+
+    return Path(tempfile.gettempdir()) / "ai-character-framework" / "voice_output"
 
 
 def _direct_elevenlabs_status() -> VoiceOutputProviderStatus:
