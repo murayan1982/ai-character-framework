@@ -2,13 +2,13 @@
 
 [ロードマップ](v611_roadmap.md) ｜ 同期基点 FW main `d54e5aa0387a0cdad48f9aaa674a297c9ed14c5c`、VoiceMystery main `6aee7af045f7913616536494f0e758b78334e5e7`。
 
-FW-611 は **IN_PROGRESS**。正式受入 **1/6件（16.7%）**、未受入 **5件**。FW-610の正式受入42/42件を維持する。VoiceMysteryは BLOCKED / WAITING_FOR_FW_V6.1.1 を継続する。
+FW-611 は **IN_PROGRESS**。正式受入 **2/6件（33.3%）**、未受入 **4件**。FW-610の正式受入42/42件を維持する。VoiceMysteryは BLOCKED / WAITING_FOR_FW_V6.1.1 を継続する。
 
 | 工程 | 状態 |
 |---|---|
 | FW-611-01 | ACCEPTED / CLOSED |
-| FW-611-02 | READY / NOT_AUTHORIZED |
-| FW-611-03 | NOT_AUTHORIZED |
+| FW-611-02 | ACCEPTED / CLOSED |
+| FW-611-03 | READY / NOT_AUTHORIZED |
 | FW-611-04 | NOT_AUTHORIZED |
 | FW-611-05 | NOT_AUTHORIZED |
 | FW-611-06 | NOT_AUTHORIZED |
@@ -62,8 +62,37 @@ FW-610の正式受入42/42件を維持する。成功ID集合の原典は FW-610
 
 既存1,241 IDの検出・成功集合と順序を維持し、追加試験は別集計する。T610-01〜25の識別子と受入範囲を維持する。T610-25は模擬試験・移行文書に限定する。公開127名の名称、manifest順、wildcard順、既存契約、Text Chat API 4.1、raw DISABLEDとEngine生成前の拒否を維持する。
 
-## FW-611-02への引継ぎ
+## FW-611-01からFW-611-02への引継ぎ記録
 
 v6.0.0の後に追加された旧修正 `d5f715fcd7731cf9a52b6f1b1358dd26c4f64bfd` は正式タグ `a1a32f3d2facefbb5bbc5c35cfe2ca1979cca5b4` に未統合。VoiceOutputSession.open_artifact() と delete_artifact() の公開契約、所有権とID再構築、読取中の削除、closeとの競合、例外時のパス秘匿、Realtimeの世代失効との境界を設計判断に引き継ぐ。
 
-旧修正では未配信成果物の削除失敗時にFalseを確認していない。残存時の通知・再試行・責任分担、メソッドとmanifestの関係、Source Versionと関連定数、固定入力と再レビュー条件は02の未決事項。VoiceMysteryはv6.0.0＋VM-5l追加差分を維持し、正式公開と別途承認を待つ。
+旧修正では未配信成果物の削除失敗時にFalseを確認していない。残存時の通知・再試行・責任分担、メソッドとmanifestの関係、Source Versionと関連定数、固定入力と再レビュー条件は02の設計審査に引き継いだ。VoiceMysteryはv6.0.0＋VM-5l追加差分を維持し、正式公開と別途承認を待つ。
+
+## FW-611-02 正式受入
+
+同期基点はFW main 66c97748c8bda4528d8a578b99893ce597710c51、VoiceMystery main 6aee7af045f7913616536494f0e758b78334e5e7。初回設計への指摘6件をCORRECTIVE-R1で修正し、独立レビューで正式承認を得た。補足作業は工程数に加算しない。
+
+FW-611-02とCORRECTIVE-R1はWeb独立レビューで **ACCEPTED / CLOSED**。FINDING-01〜06は **RESOLVED / CLOSED**、AC-02-01〜12は **12/12 PASS（設計審査）**。R2は不要。実装・試験の承認は別途必要。
+
+承認済みR1原本（SHA-256）
+
+- FW-611-02-design-R1.md ｜ `3b95228e90735b2ee6ba29baa9b59d05d7a9790a1525cec6745486088b4438d3`
+- FW-611-02-test-matrix-R1.md ｜ `58d5dacf98c2b35ad0d9c48576474db3f57e1f489a221b85e923cac0720669c8`
+- FW-611-02-CORRECTIVE-R1-review.zip ｜ 63,740 bytes、12件、`c190bc9c27aa17be2c2b5003485c06e86a35709b060ffa959da1d5c038bee24d`
+
+版管理は **A案** を採用する。候補のSource Versionは6.1.1、LATEST_PUBLISHED_RELEASEは6.1.0。正式公開後は最新公開版6.1.1を受入台帳に記録し、固定済みソースの版定数、正式タグ、配布物、承認済みビルド入力を維持する。既存ルート127名とmanifest順・wildcard順を維持し、2メソッドはVoiceOutputSessionの公開契約として扱う。Text Chat API 4.1、raw DISABLEDとEngine生成前の拒否、既存境界定数を維持する。
+
+### FW-611-03への引継ぎ
+
+以下は着手承認後の検証事項。承認済みR1原本は保持する。
+
+- delete_artifact()の削除予約がclose()より先なら処理を完了できること、close()が先ならRuntimeErrorとなることを明示同期で別々に検証する。
+- 読取のenter失敗時にハンドル解放を確認できない場合、予約を解除しても削除を抑止し、誤削除を防ぐことを検証する。
+- 試験仕様IDと実行IDの対応・集計規定にG06を含める。版依存の検証群として記録し、既存IDの二重加算を防ぐ。
+- WindowsとPOSIXの実環境で親・本体の識別、置換拒否、削除条件を個別に確認する。未確認環境は対応済みと扱わない。
+
+### 設計審査の記録
+
+- FINDING-01〜06は順に、回収不能時の責任、公開ストリームの寿命、終端確定と回収権、ファイル同一性、版管理、試験マトリクスの具体化について解消した。
+- AC-02-01〜12は各PASS。R1 ZIPのacceptance.mdに判定表、findings.mdに対応表、changes.diffに初回との差分を収録。設計審査の判定であり、実装・試験の実績は含めない。
+- セッション単位の所有権、引渡しとcloseの確定順序、未配信物の有限回収、既存の終了契約を維持する。正式受入済みの設計と試験仕様に基づく実装はFW-611-03の個別承認後に開始する。

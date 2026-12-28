@@ -2,13 +2,13 @@
 
 VM-5lで採用したTTS成果物の読取・削除機能を単一の正式配布物に統合する。v6.1.0のタグ・配布物と既存の公開契約を保全する。受入証跡は[タスクリスト](v611_tasklist.md)に記録する。
 
-FW-611 は **IN_PROGRESS**。正式受入 **1/6件（16.7%）**、未受入 **5件**。FW-610の正式受入42/42件を維持する。VoiceMysteryは BLOCKED / WAITING_FOR_FW_V6.1.1 を継続する。
+FW-611 は **IN_PROGRESS**。正式受入 **2/6件（33.3%）**、未受入 **4件**。FW-610の正式受入42/42件を維持する。VoiceMysteryは BLOCKED / WAITING_FOR_FW_V6.1.1 を継続する。
 
 | 工程 | 状態 |
 |---|---|
 | FW-611-01 | ACCEPTED / CLOSED |
-| FW-611-02 | READY / NOT_AUTHORIZED |
-| FW-611-03 | NOT_AUTHORIZED |
+| FW-611-02 | ACCEPTED / CLOSED |
+| FW-611-03 | READY / NOT_AUTHORIZED |
 | FW-611-04 | NOT_AUTHORIZED |
 | FW-611-05 | NOT_AUTHORIZED |
 | FW-611-06 | NOT_AUTHORIZED |
@@ -28,9 +28,26 @@ FW-611 は **IN_PROGRESS**。正式受入 **1/6件（16.7%）**、未受入 **5�
 
 ## 互換性基準と正式入力の固定
 
-### FW-611-02で決める事項
+### FW-611-02の正式受入と承認境界
 
-新しいセッションメソッドの公開範囲、ルート127名とクラスメソッドの区別、manifestへの記載方法と検査方式、Source Version・関連定数・配布メタデータの更新方針を決定する。既存ルート名の追加・削除・並べ替えは許容しない。
+FW-611-02とCORRECTIVE-R1はWeb独立レビューで **ACCEPTED / CLOSED**。FINDING-01〜06は **RESOLVED / CLOSED**、AC-02-01〜12は **12/12 PASS（設計審査）**。R2は不要。実装・試験の承認は別途必要。
+
+承認済みR1原本（SHA-256）
+
+- FW-611-02-design-R1.md ｜ `3b95228e90735b2ee6ba29baa9b59d05d7a9790a1525cec6745486088b4438d3`
+- FW-611-02-test-matrix-R1.md ｜ `58d5dacf98c2b35ad0d9c48576474db3f57e1f489a221b85e923cac0720669c8`
+- FW-611-02-CORRECTIVE-R1-review.zip ｜ 63,740 bytes、12件、`c190bc9c27aa17be2c2b5003485c06e86a35709b060ffa959da1d5c038bee24d`
+
+版管理は **A案** を採用する。候補のSource Versionは6.1.1、LATEST_PUBLISHED_RELEASEは6.1.0。正式公開後は最新公開版6.1.1を受入台帳に記録し、固定済みソースの版定数、正式タグ、配布物、承認済みビルド入力を維持する。既存ルート127名とmanifest順・wildcard順を維持し、2メソッドはVoiceOutputSessionの公開契約として扱う。Text Chat API 4.1、raw DISABLEDとEngine生成前の拒否、既存境界定数を維持する。
+
+### FW-611-03への引継ぎ
+
+以下は着手承認後の検証事項。承認済みR1原本は保持する。
+
+- delete_artifact()の削除予約がclose()より先なら処理を完了できること、close()が先ならRuntimeErrorとなることを明示同期で別々に検証する。
+- 読取のenter失敗時にハンドル解放を確認できない場合、予約を解除しても削除を抑止し、誤削除を防ぐことを検証する。
+- 試験仕様IDと実行IDの対応・集計規定にG06を含める。版依存の検証群として記録し、既存IDの二重加算を防ぐ。
+- WindowsとPOSIXの実環境で親・本体の識別、置換拒否、削除条件を個別に確認する。未確認環境は対応済みと扱わない。
 
 ### FW-611-05の最終レビュー
 
