@@ -2,15 +2,15 @@
 
 VM-5lで採用したTTS成果物の読取・削除機能を単一の正式配布物に統合する。v6.1.0のタグ・配布物と既存の公開契約を保全する。受入証跡は[タスクリスト](v611_tasklist.md)に記録する。
 
-FW-611 は **IN_PROGRESS**。正式受入 **3/6件（50.0%）**、未受入 **3件**。FW-610の正式受入42/42件を維持する。VoiceMysteryは BLOCKED / WAITING_FOR_FW_V6.1.1 を継続する。
+FW-611 は **IN_PROGRESS**。正式受入 **4/6件（66.7%）**、未受入 **2件**。FW-610の正式受入42/42件を維持する。VoiceMysteryは BLOCKED / WAITING_FOR_FW_V6.1.1 を継続する。
 
 | 工程 | 状態 |
 |---|---|
 | FW-611-01 | ACCEPTED / CLOSED |
 | FW-611-02 | ACCEPTED / CLOSED |
 | FW-611-03 | ACCEPTED / CLOSED |
-| FW-611-04 | READY / NOT_AUTHORIZED |
-| FW-611-05 | NOT_AUTHORIZED |
+| FW-611-04 | ACCEPTED / CLOSED |
+| FW-611-05 | READY / NOT_AUTHORIZED |
 | FW-611-06 | NOT_AUTHORIZED |
 
 各工程の開始には前工程の正式受入と利用者の個別承認を要する。READYは着手許可を含まない。実装、試験、外部通信、実API送信、commit、push、タグ、Release、正式公開は明示された承認範囲でのみ実行する。VoiceMysteryの移行再開は別承認とする。
@@ -83,6 +83,62 @@ N10aはWindowsのPath.mkdirとPOSIXのos.mkdirを使い分け、対象の作成�
 | tests/test_text_chat_result_integration.py | `c31ec22840cc220069f7844e8d1afefcf02e221f46eb23c87fb751c7b5cf8b1b` |
 | framework/audio/_artifact_access.py | `cb8d1de323147f0f0047779979fb576baf51a15f903071d8d121796cead81029` |
 | tests/test_voice_output_session_artifacts.py | `0f5801b23eb5e586b85365a9dda718a03cc45d349f90b1e4afefea7dc9e3950f` |
+
+### FW-611-04の正式受入
+
+FW-611-04およびCORRECTIVE-R1はWeb独立レビューで **ACCEPTED / CLOSED**。FINDING-01〜02は **RESOLVED / CLOSED**。固定基点はFW main `1a21e8cd2514f68dd1b26f2ea7c15e466b02ae1a`、VoiceMystery main `6aee7af045f7913616536494f0e758b78334e5e7`。実FW公開APIと独立検証コードのオフライン連携を正式受入の対象とした。承認済み候補11ファイル、受入同期13ファイル、Windows隔離入力142件の同一性を照合した。
+
+初回の `FW-611-04-review.zip`（56件、136,846 bytes、SHA-256 `dfdb6e53465d827c643d634d6268cb07587b6f10fc9df8973c4f8718b1e7c948`）には14/14 PASSの実行結果を保存した。独立レビューで遅延結果の破棄、返信選択・状態保全・再生停止の実証不足を指摘された。CORRECTIVE-R1で検証コードを修正し、全14件を最初から再実行した。正式判定は修正版の結果に基づく。
+
+最終承認対象は `FW-611-04-CORRECTIVE-R1-review.zip`（74件、189,545 bytes、SHA-256 `a182bdcc21acca0d7e06ffe7c368711927272279227f6f17717272bcfb05a5d1`）。V01〜V07は **14/14 PASS**。試験本体と資源監視は全件合格し、模擬SDKは期待13回・観測13回。最終資源残存、実通信、実API送信、検証時の両リポジトリへの変更は各0件。
+
+| 仕様ID | 検証内容 | 結果 |
+|---|---|---|
+| V01a〜c | MP3サイズ上限 | 3/3 PASS |
+| V02a〜b | 形式・読取異常 | 2/2 PASS |
+| V03a〜b | 削除失敗・例外優先順位 | 2/2 PASS |
+| V04a〜b | 最新・履歴返信 | 2/2 PASS |
+| V05a〜c | 再生停止・取消 | 3/3 PASS |
+| V06 | 時間切れ | 1/1 PASS |
+| V07 | 既存固定条件 | 1/1 PASS |
+
+FINDING-01は、遅延した成功結果を共通の受渡し処理に入力し、確定済みのCANCELLED・TIMEOUTを維持したまま拒否することで解消した。遅延配信は各0件。FINDING-02は、選択したturnと要求識別子の照合、履歴・セッション状態の前後比較、別スレッドからの停止通知によるPLAYING → STOPPED → IDLEの確認で解消した。
+
+VoiceMystery本体の実動作検証、実音声再生、実API送信、vendor更新、VoiceMysteryの移行はすべて未実施・未承認。V07では旧版・配置・固定ハッシュの不一致による導入拒否を期待結果として確認した。現行VoiceMysteryは移行待機を継続する。
+
+**FW-611-05への引継ぎ**　承認済みロードマップと試験マトリクスに従い、既存1,241試験IDと25受入群を維持し、追加試験を分離集計する。公開ルート127名、Text Chat API 4.1、raw DISABLEDを維持し、最終候補入力を固定する。FW-611-05の試験は未実施で、開始には個別承認を要する。
+
+再利用する検証コード、試験計画、入力manifest、試験別証跡は最終承認ZIP内の以下のパスとSHA-256で識別する。正式実行IDは `run-75f027ffc9c940bf9893e5bbb81fb795`。
+
+| ZIP内パス | SHA-256 |
+|---|---|
+| windows/contract.py | `43beb67b91d731d82c8352858d53782501717fe5b87e09cb49aaad293284f168` |
+| windows/runner.py | `4edc0ac5b5106fb0f0948c6a4bfee02b3e024ff686c2255617a0abfece6e100d` |
+| windows/integration.py | `46bececde6b43e1dcf3596d0cd2f05b64e43090b60a3599acd62cf4bb9ace8d9` |
+| windows/monitor.py | `5ab2d24873b5c5a5a0320ac08de6ec95e84a50e6d9c3167035c9afcb9abe58fc` |
+| windows/plan.json | `dbd0b09984a79dc90c5420e8ed239314973629622f373297e2b2d8e703e7ec6e` |
+| input/harness.json | `3f2b54c3c98ebffa28abfb8e3b1e6b7f28e805aa17d8cdb6be96229d05f7fb30` |
+| input/fw-manifest.json | `8bf70ccec8a123278d36db5c4eb7de17105be24298edc31ccb6ee32a62728169` |
+| input/fw-head.json | `004bebb6a258b7ee12e8a201ce570e37d644fc7418c107b92367ca62280ed25f` |
+| input/voice-mystery.json | `7f3fdeff176615ef7c8eb273d9d5f5c9b70cc3acc47c23ee6941b517ae7b051f` |
+| execution.tsv | `91cb6096990ad991ac2d163057aaf3ae2dd9e257c61cbc9be5b17f37abd386f6` |
+| handoff.tsv | `8f27afe3c797427cf98ea0e3bf78f64f75fe774ff62c34c9cdcbb523ba009430` |
+| fixed-conditions.tsv | `a4bff05c6e407e94631161fb3e5e4d8ae3debf066561480a867b0891f606641d` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795.jsonl | `0b43d8e86f56ab5f42155c8600045de06636d055f4d66756d2acdcf570af8772` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V01a.json | `011f7f74f85a506228100bd43cbb6724cb62004a67103bf2953d662338d804ba` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V01b.json | `77233e7f72ce70249dcafdc172a28260a83c5de1dec16d3705d7bc82a18693f9` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V01c.json | `15e82ab0ceaa49f7c66a92e59657315db0a3f860ae55338d1bed2f0c9ae2d9c5` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V02a.json | `d1d582e0fc3efd9fee9e7bb161a6ac26b7c0f93601573acb0ae82b0bf40b6f44` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V02b.json | `ac106d77becdbc699b3a22e0b8df45e069379c7e01d552c8d9c062a79a91c9e5` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V03a.json | `aa7d712d65df3b46df911d7b98d0b121a7382395502fe4d2aa559748cbab5d37` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V03b.json | `0ca5effb794561deff6b444491837cc0c26a64b97a6e8eb94308db4f967fc5a9` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V04a.json | `fe506556b0c7d5d672068d9d788ab18c31342c46939fe2f0e72d4bd883390f9a` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V04b.json | `d50c2b031c8fff4e2e92a9f281288cc33b467c5bd1e39529c56bfef98985ea20` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V05a.json | `417f7ebf678c60ca00bc8c8a35566d88a8dd7da46401a4df3609e7bb73f6300c` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V05b.json | `88794ce1f45723fdab453dad40ef5e2d8e04224bae56114fda8ffd64b28dc8b9` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V05c.json | `fdb487cac52ecff91336912e02dd789c6e97fd8cf43a860a06ad138057044993` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V06.json | `f6f8fcc9823d7e7246d4b61ac7ce386807f041831de1cb00665451103151116c` |
+| windows/run-75f027ffc9c940bf9893e5bbb81fb795/V07.json | `11c1f69039cba3aeea217961b24ffec3d2c6984fb5fc03beb6b52b78c286125f` |
 
 ### FW-611-05の最終レビュー
 
