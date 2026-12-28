@@ -1,8 +1,8 @@
 # AI Character Framework v6.1.0 ｜ タスクと受入試験
 
-2026-12-27 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 COMPLETED / ACCEPTED / CLOSED（4/4） · Phase 9 IN_PROGRESS（1/2） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
+2026-12-28 · Phase 4 COMPLETED / ACCEPTED / CLOSED · Phase 5 COMPLETED / ACCEPTED / CLOSED · Phase 6 COMPLETED / ACCEPTED / CLOSED（3/3） · Phase 7 COMPLETED / ACCEPTED / CLOSED（5/5） · Phase 8 COMPLETED / ACCEPTED / CLOSED（4/4） · Phase 9 COMPLETED / ACCEPTED / CLOSED（2/2） · [要件](v610_requirements.md) / [ロードマップ](v610_roadmap.md)
 
-全42件。正式受入41件（Phase 0〜8完了、Phase 9 1/2、97.6%）、未承認1件。調査済みは静的照合の記録で、試験合格を意味しない。原則はPhase順。2fのレビュー後も実装には別途承認が必要。7eは任意の別承認枠。
+全42件。正式受入42/42件（100%）、未承認0件。Phase 0〜9の全工程が完了し、FW-610は COMPLETED / ACCEPTED / CLOSED。最新公開版は6.1.0。公開rawはDISABLED。受入試験25/25群は各受入範囲でPASS。
 
 | ID | 成果・確認内容 | 状態 |
 |---|---|---|
@@ -47,7 +47,7 @@
 | FW-610-8c | 配布候補の版・内容・ハッシュ照合 | ACCEPTED |
 | FW-610-8d | 両アプリの移行案内と料金・動作差を記録。アプリ改修は別承認 | ACCEPTED |
 | FW-610-9a | 差分と試験証跡の独立最終レビュー | ACCEPTED |
-| FW-610-9b | 個別承認後の公開とタグ・配布物照合 | NOT_AUTHORIZED |
+| FW-610-9b | 個別承認後の公開とタグ・配布物照合 | ACCEPTED |
 
 ## 受入試験案
 
@@ -899,3 +899,25 @@ WindowsのFORMAL-POLICYは既存15＋追加18＝33/33 PASS（205 subTest）。We
 | `tests/test_v610_release_package.py` | `ae2eea18de54a0043b086933433569959cfded546888e18ed7aed691042db8f5` |
 
 FW-610-9a ACCEPTED / CLOSED。正式受入41/42（97.6%）、未承認1件、Phase 9 IN_PROGRESS（1/2）。FW-610-9b READY / NOT_AUTHORIZED。正式入力固定・正式ビルド・checker・展開・wheel・正式配布物検証・タグ・Release・配布・アプリ改修・追加実API送信・資格情報取得・公開raw有効化は別途承認。今回の同期では公開せず、最新公開版6.0.0を維持する。
+
+## 2026-12-28 ｜ FW-610-9b 正式受入・Phase 9 終了・v6.1.0 開発完了
+
+FW-610-9b、Phase 9（2/2）、FW-610 は COMPLETED / ACCEPTED / CLOSED。Phase 0〜9 の全工程を完了し、正式受入42/42件（100%）、未承認0件となった。最新公開版は6.1.0。Web独立最終レビューで FW-610-9b-FORMAL-PREP、FW-610-9b-FORMAL-BUILD、FW-610-9b-ARTIFACT-VERIFICATION、FW-610-9b-PUBLICATION をそれぞれ ACCEPTED / CLOSED とした。AV01〜10 は10/10 PASS、PUB01〜08 は8/8 PASS、FINDING-01〜08 は RESOLVED。レビューZIPに残る途中停止の記録を含めて最終判定を確認した。
+
+- 正式リリースの基点 F は `a1a32f3d2facefbb5bbc5c35cfe2ca1979cca5b4`、Tree は `ff8fa8462744f7ee6f38cab6df326b48d7ce18b2`。注釈付き v6.1.0 タグのオブジェクトは `e44309c6a2bbdba64ba5251893ec3f0e73474c4d`、解決先は F。
+- [AI Character Framework v6.1.0](https://github.com/murayan1982/ai-character-framework/releases/tag/v6.1.0) を2026-12-28 09:02:05 JSTに正式公開。Release ID 500141824、Draft false、Pre-release false、Latest Release v6.1.0。タグ作成・通常push・Draft作成・公開は各1回、各アセットの添付は1回。
+- 正式ビルド A/B 各1回のZIPとsidecarは全バイト一致。正式checker A/B 各1回が合格。公開アセット2件をダウンロードし、両原本とのサイズ・SHA-256・全バイト一致を確認した。ZIPは678件、CRC合格。GitHub自動生成のSource codeリンクは別途提供される。検証用wheel 111件は非公開。
+- 全回帰1,241/1,241 PASS、failure・error・skip各0、検出・成功・承認済みIDの順序まで一致。受入試験25/25群PASS（各受入範囲）。公開Facade、公開API manifest、版情報の3 smoke PASS、live LLM checkのみ意図的SKIP。公開API127名（112＋15）、FW 6.1.0 / Text Chat API 4.1、公開raw DISABLED。
+- Lunaの実API観測はcharacter経路の直接指定1回に限定。usage・実請求額・物理HTTP回数はUNKNOWN。最大出力長、他の要求の動作や費用は未証明。Gemini・Grok・rawの実サービス一般検証は未実施。アプリ互換性と移行試験は各受入範囲のオフライン比較・模擬・文書確認に限定し、実アプリへの移行は未実施。
+
+| 正式配布物 | アセットID | bytes | SHA-256 |
+|---|---:|---:|---|
+| `ai-character-framework_v6.1.0.zip` | 955120590 | 2,210,109 | `fba02fc315715a0f94b367d9c6ec7db6a1f41909ebcb2941ec8c19d4ed1a0aaa` |
+| `ai-character-framework_v6.1.0.zip.sha256` | 955121438 | 100 | `b8101ab02a7a31fd84b46e6a3153a0d4c058df6e6e04e0be670b90ea4c1f8ce2` |
+
+| 独立レビュー証跡 | bytes / entries | SHA-256 |
+|---|---|---|
+| PUBLICATION-CORRECTIVE-R2 | 496,592 / 46 | `c61c3f5f31fb75da7cdd465b50f38403c1af9f343c4aa54ec35b08224e587918` |
+| ARTIFACT-VERIFICATION-CORRECTIVE-R3 | 2,201,916 / 247 | `87f87b37c2b1a8ce9775fbed3effa23714fa6ad464175f33a6f5e1e1c11f00a7` |
+
+正式ZIPには、再現性を確保するため、固定 F の公開前の台帳（正式受入41/42件、最新公開版6.0.0）を意図どおり収録した。公開後の受入同期は F の直接子として main のこの台帳だけを更新する。v6.1.0 タグは F に固定し、正式ZIP・sidecar・Release・アセットを維持する。今回の同期は既存証跡の照合に限定し、正式ビルド・checker・展開・wheel・全回帰・smokeの再実行は0件。
