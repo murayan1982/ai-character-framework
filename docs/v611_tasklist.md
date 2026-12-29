@@ -2,7 +2,7 @@
 
 [ロードマップ](v611_roadmap.md) ｜ 同期基点 FW main `d54e5aa0387a0cdad48f9aaa674a297c9ed14c5c`、VoiceMystery main `6aee7af045f7913616536494f0e758b78334e5e7`。
 
-FW-611 は **IN_PROGRESS**。正式受入 **4/6件（66.7%）**、未受入 **2件**。FW-610の正式受入42/42件を維持する。VoiceMysteryは BLOCKED / WAITING_FOR_FW_V6.1.1 を継続する。
+FW-611 は **COMPLETED / ACCEPTED / CLOSED**。正式受入 **6/6件（100%）**、未受入 **0件**。FW-610の正式受入42/42件を維持する。最新正式公開版はv6.1.1。VoiceMysteryの移行は別途承認待ち。
 
 | 工程 | 状態 |
 |---|---|
@@ -10,8 +10,8 @@ FW-611 は **IN_PROGRESS**。正式受入 **4/6件（66.7%）**、未受入 **2�
 | FW-611-02 | ACCEPTED / CLOSED |
 | FW-611-03 | ACCEPTED / CLOSED |
 | FW-611-04 | ACCEPTED / CLOSED |
-| FW-611-05 | READY / NOT_AUTHORIZED |
-| FW-611-06 | NOT_AUTHORIZED |
+| FW-611-05 | ACCEPTED / CLOSED |
+| FW-611-06 | ACCEPTED / CLOSED |
 
 各工程の開始には前工程の正式受入と利用者の個別承認を要する。READYは着手許可を含まない。実装、試験、外部通信、実API送信、commit、push、タグ、Release、正式公開は明示された承認範囲でのみ実行する。VoiceMysteryの移行再開は別承認とする。
 
@@ -194,3 +194,21 @@ VoiceMystery本体の実動作検証、実音声再生、実API送信、vendor�
 | windows/run-75f027ffc9c940bf9893e5bbb81fb795/V05c.json | `fdb487cac52ecff91336912e02dd789c6e97fd8cf43a860a06ad138057044993` |
 | windows/run-75f027ffc9c940bf9893e5bbb81fb795/V06.json | `f6f8fcc9823d7e7246d4b61ac7ce386807f041831de1cb00665451103151116c` |
 | windows/run-75f027ffc9c940bf9893e5bbb81fb795/V07.json | `11c1f69039cba3aeea217961b24ffec3d2c6984fb5fc03beb6b52b78c286125f` |
+
+## FW-611-05 全体回帰と配布候補の検証
+
+2026年12月29日の開発者承認に基づき、検証方式を通常のオフライン回帰に変更した。Windowsの隔離環境で標準の unittest を使用し、既存1,241件、機能追加116件、配布検証8件の計1,365件が全件PASS。失敗、エラー、SKIPは各0件。既存IDの名称・順序を原典と照合し、欠落・重複は各0件。子プロセス45起動を照合し、外部通信・実API送信は0件。
+
+SDKのimport時に行われるホスト名取得とIPv6ループバックの利用可否確認を遮断した。通常回帰ではこの2種類をローカルの確認操作として各11件記録した。追加監視では、既存のRealtime試験がセッションを閉じずに終了したため、試験プロセスの終了直前に35件のワーカーが稼働していた。該当する試験とRealtimeの終了処理はv6.1.0から変更されていない。全ワーカーの解放を条件とする追加監視は不合格。正式な回帰判定には今回承認された通常方式を適用した。
+
+FW-611-03のWindows207件とPOSIX35件、FW-611-04のVoiceMystery独立互換性14件は各工程の承認済み結果を維持した。POSIX限定N47bを含むPOSIX試験と独立互換性試験は今回の回帰に再加算していない。G03代替検証3件、STRICT・OBSERVEによる全件照合、従来計画の独立最終レビューは今回未実施。既存25群の履歴は保持した。
+
+公開ルート127名の名称・順序とwildcard export、Text Chat API 4.1、raw DISABLEDと送信前拒否、Voice Output Boundary `v5.lazy_provider_adapter` を照合した。版管理A案に従い、固定ソースのFRAMEWORK_SOURCE_VERSIONは6.1.1、LATEST_PUBLISHED_RELEASEは6.1.0。正式公開版は本台帳に記録する。
+
+固定コミット `c50e2a469c27209cfecae1d338bd342820284df2`、tree `7061a09ae45383eb823c6cb961b16078688667fe`。配布manifestのSHA-256は `3af5bfed62aac1bf157c017ef69f661685e06f9a71921d66b84baab51331b88f`。独立2回の候補構築でZIPとsidecarが一致した。正式名のZIPも候補とバイト一致。checker、CRC、展開後の全ファイル照合、オフラインスモークはPASS。
+
+## FW-611-06 正式公開と受入同期
+
+2026年12月29日 20:52 JSTに [v6.1.1](https://github.com/murayan1982/ai-character-framework/releases/tag/v6.1.1) を正式公開した。タグは上記の固定コミットを指す。正式配布物は `ai-character-framework_v6.1.1.zip`、684件、2,238,941 bytes。SHA-256は `7016c1b3aea1a63e7173725b49e7334370f68a32cd6da481ebe8ef40a16456d9`。同名の `.sha256` sidecarを添付し、公開先から再取得した両ファイルが検証済みの原本とバイト一致した。
+
+今回のリリース承認による完了条件を満たし、FW-611-05・06を正式受入とする。VoiceMysteryのvendor更新、移行、アプリ実動作、実音声再生は別工程とする。
