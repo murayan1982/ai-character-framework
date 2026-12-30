@@ -1,0 +1,81 @@
+# AI Character Framework v6.2.0 開発要件
+
+2026-12-31 JST ｜ 開発計画承認済み ｜ IN_PROGRESS
+
+正式受入 1/4件（25.0%）・未受入3件。FW-620-01 は ACCEPTED / CLOSED。FW-620-02 は READY / NOT_AUTHORIZED。
+
+[開発要件](v620_requirements.md) · [ロードマップ](v620_roadmap.md) · [タスクリスト・受入台帳](v620_tasklist.md)
+
+## 1. 目的・根拠
+
+VoiceMystery（VM）の生成結果を通常テキストとして取得する方式では、JSON構文不良とFW独自のテキスト加工を排除できない。FWに明示的な構造化出力機能を追加し、汎用アプリから利用可能にする。VM専用機能にはしない。
+
+VM-6l-P2-STRUCTURED-OUTPUT-PREP調査報告書を確認済み。直近は Luna、8192トークン上限、stop、invalid_json / expected_quoted_key、1行4864列、5094文字・8304バイト。コードフェンスなし。具体的な誤記・原因・実使用量は不明。FW-620-01のFake SDK調査で、単一・分割チャンクの双方で感情タグ処理が数値配列 [1] を除去し、JSONが解析不能になる現象を再現した。VMの実失敗との因果関係は未確定。
+
+## 2. 基点
+
+| 項目 | 記録 |
+|---|---|
+| FW main（GitHub読取確認） | d6b36bf6f3fd0cda349af345a11120db247d472b |
+| v6.1.1タグ（GitHub読取確認） | c50e2a469c27209cfecae1d338bd342820284df2 |
+| FW-611 | ACCEPTED / CLOSED 6/6 |
+| 正式ZIP | ai-character-framework_v6.1.1.zip（684ファイル、2,238,941 bytes） |
+| ZIP SHA-256（既存公開記録） | 7016c1b3aea1a63e7173725b49e7334370f68a32cd6da481ebe8ef40a16456d9 |
+| 公開契約 | 127名、Text Chat API 4.1、raw無効 |
+| 既存受入 | Windows 1365/1365、POSIX 35/35、VM 14/14 |
+| VM main（GitHub読取確認） | 0c423adb6d4db3876d131c1b194624aaa75ecaf9 |
+
+framework/version.pyの定数はSOURCE=6.1.1、LATEST_PUBLISHED_RELEASE=6.1.0。前回の固定ソース版管理方針によるもので、今回の実装前に変更しない。正式公開版は管理記録で確認する。FW-620-01でローカルのHEAD・Index・作業ツリーと正式ZIPの実バイトを照合した。
+
+## 3. 必須要件
+
+| ID | 要件・判定基準 |
+|---|---|
+| R-01 | 公開Text Chat factoryからセッション単位で厳格なJSON Schema出力を明示選択できる。省略時は現行と同一。公開名・型・版番号は02で決定。 |
+| R-02 | OpenAIの明示指定かつ対応モデル（必須はgpt-6-luna）に限定。Chat Completionsのresponse_format type=json_schema、name、schema、strict=trueを正しく伝達。任意SDK引数の中継は禁止。 |
+| R-03 | スキーマを安全に検査・固定。入力の参照共有・呼出し元変更・セッション間混入を防止。JSON互換型、循環するPythonオブジェクト、非有限値、サイズ・深さ・参照・対応キーワードを設計で定義し、未対応は送信前拒否。JSON Schemaの合法なローカル参照とPython循環は区別。VMの想定する閉じたobject、array、enum、入れ子anyOf、$defs/$refを考慮し、必要範囲を02で確定。外部参照の取得は行わない。 |
+| R-04 | 受信contentチャンクの順序連結をそのまま本文とする。角括弧・空白・改行・引用符・エスケープ・日本語を保持。タグ解析、感情推定用の書換え、strip、補完、修復、再直列化を構造化出力本文に適用しない。検証用の解析は原本文を変更しない。 |
+| R-05 | 完了・拒否・長さ上限・フィルター・欠落終端・空本文・通信異常・取消・予期しないtool呼出しを区別し、不完全な本文を成功として返さない。stopのみを十分条件としない。delta.refusal等を観測。部分結果、履歴、usage欠測、エラー公開契約の扱いを02で確定。 |
+| R-06 | 非対応provider/model、暗黙経路、raw併用、不整合設定・不正スキーマは送信前拒否。厳格指定を落とした再試行や他社fallbackを禁止。既存SDK再試行方針との関係を明文化。 |
+| R-07 | 設定は初回、継続、reset_session、必要なら履歴要約・内部再生成を含む全関連経路で失われない。要約等を構造化設定から分離する場合はその範囲と理由を明示、暗黙の出力形式変更は禁止。出力上限・キャンセル・セッション分離も維持。 |
+| R-08 | ask、ask_result、ask_streamの対応表と失敗契約を定義。最初の必須利用経路はask_result。未対応メソッドは送信前に明示拒否、ストリームの暫定チャンクを完了JSON扱いしない。 |
+| R-09 | 既存通常会話、他provider、127公開名と呼出し形態、公開raw拒否、既存版定数・結果分類を後方互換に保つ。公開API追加に伴う差分・バージョンは02で個別承認。 |
+| R-10 | スキーマや本文、認証情報をログに追加露出しない。エラー診断は必要最小限で秘密情報を除外。費用・呼出し数はFW試験枠とVMの既存枠を分離。 |
+
+### 設計の推奨候補（決定ではない）
+- factoryに既定Noneのキーワード専用設定（例 structured_output）を追加し、名前・スキーマを受け取る。strictは常時true。公開rawの解禁ではない。
+- 現行OpenAI Chat Completions streaming SDK経路を活用し、構造化本文専用の非加工経路とする。
+- ask_resultを必須、ask/ask_streamは互換性・完了保証・工数で02にて決定。未対応とする場合は既定通常経路の契約を維持し、構造化セッションでのみ送信前明示拒否。
+- 構文・形状のローカル再検証をどこまでFWが保証するか、依存追加の要否も02で決める。失敗を成功扱いしない規則を優先し、公式対応サブセットとアプリ側検証を区別。
+
+## 4. 対象外
+
+旧式JSON modeの新規公開、Google/xAI等の構造化対応、Responses API全面移行、音声/Realtime/Motionの専用開発、raw解禁、自動JSON修復、VM固有スキーマ・ゲーム変更は今回必須対象外。追加する場合は別途設計承認。
+
+## 5. 検証方針
+
+変更関連のFake SDK・契約試験、通常オフライン回帰、公開Facade smoke、配布整合を基本とする。既存受入済みPOSIX・VM互換性結果は影響分析を前提に再利用（新バージョンを検証したと偽らない）。別専用監視基盤・大規模ランナーを作らない。POSIX固有影響があれば必要分だけ再検証。実APIは04で別許可、汎用小スキーマで最少回数・上限と費用を事前提示、異常試験はFakeで行う。変更・依存差分により必要な回帰を選び、未実施と理由を明示。
+
+## 6. VM再開条件
+
+FW v6.2.0正式公開・受入後、別承認で移行調査→vendor更新→Generator限定設定→14キー生成スキーマ→関連・通常回帰→P2再開。Reviewer、既存構文・意味・公平性・漏洩・到達性・採用検証は維持。schemaの入力トークンを含め予約・上限を再評価。VMの62/83、Phase6 11/12、Python499、C#49、P2 7/32（Generator6/Reviewer1）、残25、総予算$0.60、予約$0.092664、残$0.507336、採用0を初期化しない。調査の正式VM台帳同期は未実施、別承認。
+
+## 7. 参照
+
+- [FW main](https://github.com/murayan1982/ai-character-framework/commit/d6b36bf6f3fd0cda349af345a11120db247d472b)
+- [FW v6.1.1](https://github.com/murayan1982/ai-character-framework/releases/tag/v6.1.1)
+- [VM main](https://github.com/murayan1982/VoiceMystery/commit/0c423adb6d4db3876d131c1b194624aaa75ecaf9)
+- VM-6l-P2-STRUCTURED-OUTPUT-PREP-investigation-plan.md（FW-620-01で実バイト照合済み、SHA-256 e67bf81d5f6f07af506964b5be8275e00ef754f3e2c44f161dd03b25dace74cd）
+- [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)、[Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)（2026-12-31閲覧、完了かつ拒否でない応答の対応スキーマ準拠、異常応答と業務制約は別処理）
+
+- FW-620-01-investigation-report.md（独立レビュー8/8 PASS、SHA-256 4c25eb127fc8187200d548dd1a55c2c54eb471bdef6d75a57f87dcbbc4703d5e）
+
+## 引継ぎ事項
+
+| ID | 対象 | 未決事項・検証条件 |
+|---|---|---|
+| FINDING-01 | FW-620-03 | 正式依存版 OpenAI SDK 2.31.0 で検証する。01の既存venvは2.32.0で、固定版の動作確認は未実施。 |
+| FINDING-02 | FW-620-02 | usage専用チャンクと本文チャンクの扱いを設計する。choicesが空の使用量通知と本文・終端の観測を区別し、欠測時の扱いを定める。 |
+| FINDING-03 | FW-620-02 | 完了イベント、取消、reset、会話履歴、構造化出力の成功判定の整合性を設計する。中断や不完全な応答の確定・履歴反映条件を明確にする。 |
+
+引継ぎ事項は後続工程で扱う。FW-620-01の追加修正要求は0件で、CORRECTIVE-R1は不要。
