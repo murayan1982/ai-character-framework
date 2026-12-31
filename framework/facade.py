@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from collections import deque
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from threading import RLock, get_ident
 from typing import TYPE_CHECKING, Callable, Generator, Literal, Mapping
@@ -195,6 +196,11 @@ class TextChatSession:
         self._fw_public_closed = False
         self._last_close_result: SessionCloseResult | None = None
         self._callback_failure_count = 0
+        if self._settings.structured_output is not None:
+            self._epoch = 0
+            self._structured_owner = None
+            self._notices = deque()
+            self._dispatching = False
 
     @property
     def session_id(self) -> SessionId:
@@ -238,6 +244,10 @@ class TextChatSession:
         """Called under the session lock. Character and close use the original path."""
         if notice is None:
             return True
+        if isinstance(notice, _StructuredStart):
+            turn = notice.turn
+            return (self._structured_owner is turn and turn.epoch == self._epoch
+                    and turn.result is None and not self.is_closed)
         if self.is_closed or notice.epoch != self._raw_epoch:
             return False
         if notice.kind == "reset":
@@ -451,8 +461,209 @@ class TextChatSession:
                 raise RuntimeError("Text chat failure classification is required.")
             self._emit_event("error", _text_chat_error_event_data(classification), notice=notice)
 
+    def _drain_structured(self):
+        # One dispatcher owns the queue, including during callback re-entry.
+        with self._realtime_event_lock:
+            if self._dispatching:
+                return
+            self._dispatching = True
+        while True:
+            with self._realtime_event_lock:
+                if not self._notices:
+                    self._dispatching = False
+                    return
+                turn, action, payload = self._notices.popleft()
+                if action == "start" and (turn.epoch != self._epoch or turn.result is not None):
+                    turn.started.set()
+                    continue
+            try:
+                self._structured_notice(turn, action, payload)
+            finally:
+                if action == "start":
+                    turn.started.set()
+
+    def _structured_notice(self, turn, action, payload):
+        context = turn.context if turn is not None else None
+        if action == "start":
+            notice = _StructuredStart(turn)
+            self._set_state("responding", notice=notice)
+            self._emit_realtime_event(
+                RealtimeEventType.TURN_STARTED, context=context, state=RealtimeState.THINKING, notice=notice,
+                phase=RealtimePhase.THINKING, payload=LifecycleEventPayload(reason="text_chat_started"),
+            )
+            self._emit_realtime_event(
+                RealtimeEventType.RESPONSE_STARTED, context=context, state=RealtimeState.THINKING, notice=notice,
+                phase=RealtimePhase.THINKING, payload=ResponseEventPayload(text=""),
+            )
+            self._emit_event("response_started", notice=notice)
+        elif action == "interrupt":
+            self._notify_interrupt(*payload, context)
+        elif action == "reset":
+            self._emit_event("reset")
+            self._set_state("idle")
+        elif action == "close":
+            self._set_state("closed")
+            self._emit_event("closed")
+            self._emit_realtime_event(
+                RealtimeEventType.SESSION_CLOSED, state=RealtimeState.CLOSED,
+                payload=LifecycleEventPayload(outcome=TurnOutcome.CLOSED, reason="session_closed"),
+                public_error_code=RealtimeErrorCode.SESSION_CLOSED,
+            )
+            with self._realtime_event_lock:
+                self._realtime_event_callbacks.clear()
+                self._event_callbacks.clear()
+                self._state_change_callbacks.clear()
+        elif turn.result.is_completed:
+            self._emit_realtime_event(
+                RealtimeEventType.RESPONSE_COMPLETED, context=context, state=RealtimeState.THINKING,
+                phase=RealtimePhase.THINKING, payload=ResponseEventPayload(text="", is_final=True),
+            )
+            self._emit_event("response_completed")
+            self._emit_realtime_event(
+                RealtimeEventType.TURN_COMPLETED, context=context, state=RealtimeState.COMPLETED,
+                previous_state=RealtimeState.THINKING,
+                payload=LifecycleEventPayload(outcome=TurnOutcome.COMPLETED, reason="text_chat_completed"),
+            )
+            self._set_state("idle")
+        elif turn.result.is_interrupted:
+            self._set_state("interrupted")
+            self._emit_realtime_event(
+                RealtimeEventType.TURN_INTERRUPTED, context=context, state=RealtimeState.INTERRUPTED,
+                previous_state=RealtimeState.THINKING, public_error_code=RealtimeErrorCode.INTERRUPTED,
+                payload=LifecycleEventPayload(outcome=TurnOutcome.INTERRUPTED, reason="interrupt_requested"),
+            )
+        else:
+            self._set_state("error")
+            self._emit_realtime_event(
+                RealtimeEventType.TURN_FAILED, context=context, state=RealtimeState.FAILED,
+                previous_state=RealtimeState.THINKING, public_error_code=RealtimeErrorCode.STAGE_FAILED,
+                payload=LifecycleEventPayload(outcome=TurnOutcome.FAILED, reason="text_chat_failed"),
+            )
+            self._emit_event("error", {"public_error_code": turn.result.public_error_code or turn.result.outcome})
+
+    def _finish_structured(self, turn, result, message=None):
+        # Called under the session lock by the worker or the first invalidator.
+        if turn.result is not None:
+            return
+        if result.is_completed:
+            self._llm.history.extend((
+                {"role": "user", "content": message},
+                {"role": "assistant", "content": result.text},
+            ))
+        turn.result = replace(result, usage=turn.usage)
+        self._notices.append((turn, "terminal", None))
+
+    def _ask_structured(self, message):
+        from ._structured_text import StructuredTurn, collect
+        from .text_chat_result import TextChatResult, TextChatUsage
+
+        lock = self._realtime_event_lock
+        with lock:
+            if self.is_closed:
+                return TextChatResult.failed(public_error_code="session_closed", finish_reason="error")
+            valid = type(message) is str and len(message) <= 131072 and bool(message.strip())
+            if valid:
+                try:
+                    valid = len(message.encode("utf8")) <= 131072
+                except UnicodeError:
+                    valid = False
+            if not valid or self._structured_owner is not None or self._dispatching:
+                return TextChatResult("rejected", public_error_code="invalid_request", finish_reason="error")
+            turn = StructuredTurn(self._new_realtime_turn_context(""), self._epoch)
+            self._structured_owner = turn
+            messages = [entry.copy() for entry in self._llm.history]
+            messages.append({"role": "user", "content": message})
+            self._notices.append((turn, "start", None))
+
+        def authorize():
+            with lock:
+                if (self._structured_owner is not turn or turn.sent or turn.result is not None
+                        or turn.epoch != self._epoch or self.is_closed):
+                    return False
+                turn.sent = True
+                return True
+
+        def observe(usage):
+            with lock:
+                if turn.result is not None:
+                    return False
+                if usage is not None:
+                    turn.usage = TextChatUsage(usage.input_tokens, usage.output_tokens, usage.total_tokens)
+                return True
+
+        try:
+            self._drain_structured()
+            turn.started.wait()
+            result = collect(self._llm, messages, authorize, observe)
+            with lock:
+                self._finish_structured(turn, result, message)
+                return turn.result
+        finally:
+            with lock:
+                if self._structured_owner is turn:
+                    self._structured_owner = None
+            self._drain_structured()
+
+    def _structured_interrupt(self, request):
+        from .text_chat_result import TextChatResult
+
+        with self._realtime_event_lock:
+            turn = self._structured_owner
+            if (turn is None or turn.result is not None or
+                    (request is not None and request.turn_id not in (None, turn.context.turn_id))):
+                turn = None
+            decision = self._decide_interrupt(request, turn.context if turn else None)
+            if not self.is_closed:
+                self._notices.append((turn, "interrupt", decision))
+            if turn:
+                self._finish_structured(turn, TextChatResult(
+                    "interrupted", finish_reason="interrupted", public_error_code="request_cancelled"))
+        self._drain_structured()
+        return decision[0]
+
+    def _structured_reset_or_close(self, closing):
+        from .text_chat_result import TextChatResult
+        from .session_close import (
+            SessionCleanupResult, SessionCleanupTarget, SessionCloseResult,
+            _runtime_close_result, build_session_close_plan,
+        )
+
+        with self._realtime_event_lock:
+            if self.is_closed:
+                if closing:
+                    self._last_close_result = SessionCloseResult.already_closed(
+                        public_metadata={"boundary": "text_chat"})
+                return
+            self._epoch += 1
+            turn = self._structured_owner
+            active = turn is not None and turn.result is None
+            if active:
+                self._finish_structured(turn, TextChatResult(
+                    "cancelled", finish_reason="interrupted",
+                    public_error_code="session_closed" if closing else "request_cancelled"))
+            if closing:
+                self._fw_public_closed = True
+                self._llm.history.clear()
+                plan = build_session_close_plan(
+                    active_turn_terminal_required=active, callback_hub_close_required=True,
+                    public_metadata={"boundary": "text_chat"})
+                self._last_close_result = _runtime_close_result(
+                    plan, observed={
+                        SessionCleanupTarget.ACTIVE_TURN: (
+                            SessionCleanupResult.completed(SessionCleanupTarget.ACTIVE_TURN)
+                            if active else SessionCleanupResult.not_required(SessionCleanupTarget.ACTIVE_TURN)),
+                        SessionCleanupTarget.CALLBACK_HUB: SessionCleanupResult.completed(
+                            SessionCleanupTarget.CALLBACK_HUB),
+                    }, active_turn_terminalized=active, public_metadata={"boundary": "text_chat"})
+            else:
+                self._llm.reset_session()
+            self._notices.append((None, "close" if closing else "reset", None))
+        self._drain_structured()
+
     def ask(self, text: str) -> str:
         """Send one text turn and return the full assistant response."""
+        if _structured_requested(self):
+            raise FacadeProviderError("Structured output requires ask_result")
         if _raw_requested(self):
             return _raw_text(_raw_turn(self, text))
         return "".join(self.ask_stream(text))
@@ -493,6 +704,8 @@ class TextChatSession:
         wired behind this method in later checkpoints.
         """
 
+        if _structured_requested(self):
+            return self._structured_reset_or_close(True)
         from framework.session_close import (
             SessionCleanupResult,
             SessionCleanupTarget,
@@ -621,6 +834,8 @@ class TextChatSession:
 
         from .text_chat_result import TextChatResult
 
+        if _structured_requested(self):
+            return self._ask_structured(message)
         if getattr(self, "_fw_public_closed", False):
             return TextChatResult.failed(
                 public_error_code="session_closed",
@@ -680,6 +895,8 @@ class TextChatSession:
 
     def ask_stream(self, text: str) -> Generator[str, None, None]:
         """Send one text turn and yield assistant response chunks."""
+        if _structured_requested(self):
+            raise FacadeProviderError("Structured output requires ask_result")
         if _raw_requested(self):
             yield _raw_text(_raw_turn(self, text))
             return
@@ -851,6 +1068,8 @@ class TextChatSession:
 
     def reset(self) -> None:
         """Reset provider-owned conversation state when supported."""
+        if _structured_requested(self):
+            return self._structured_reset_or_close(False)
         if _raw_requested(self):
             with self._realtime_event_lock:
                 if self.is_closed or self._raw_resetting:
@@ -892,6 +1111,8 @@ class TextChatSession:
         if request is not None and not isinstance(request, InterruptRequest):
             raise TypeError("request must be an InterruptRequest or None")
 
+        if _structured_requested(self):
+            return self._structured_interrupt(request)
         if not _raw_requested(self):
             context = self._active_realtime_turn_context
             result, state, phase = self._decide_interrupt(request, context)
@@ -1021,6 +1242,16 @@ class TextChatSession:
 _STANDARD_ASK_RESULT = TextChatSession.ask_result
 _STANDARD_ASK = TextChatSession.ask
 _STANDARD_ASK_STREAM = TextChatSession.ask_stream
+
+
+@dataclass(frozen=True, slots=True)
+class _StructuredStart:
+    turn: object
+
+
+def _structured_requested(session):
+    settings = getattr(session, "_settings", None)
+    return type(settings) is TextGenerationSettings and settings.structured_output is not None
 
 
 def _raw_requested(session):
@@ -1534,6 +1765,7 @@ def create_text_chat_session(
     project_root: str | Path | None = None,
     max_output_tokens: int | None = None,
     response_mode: Literal["character", "raw"] = "character",
+    structured_output: dict[str, object] | None = None,
 ) -> TextChatSession:
     """Create a text-only chat session without starting the app runtime loop.
 
@@ -1553,6 +1785,8 @@ def create_text_chat_session(
             Raw mode requires an enabled direct model (currently disabled)
             and never automatically retries or switches providers in the
             framework. SDK retry policies are independent.
+        structured_output: Optional name and schema for explicit OpenAI Luna.
+            Use ask_result only. Strict output disables retries and fallback.
     """
     try:
         settings = TextGenerationSettings(
@@ -1562,6 +1796,21 @@ def create_text_chat_session(
         settings = None
     if settings is None:
         raise FacadeConfigError("Invalid text generation settings")
+
+    if structured_output is not None:
+        from ._structured_schema import InvalidSchema, check_options, freeze_schema
+
+        try:
+            check_options(structured_output)
+            if any(value is not None and type(value) is not str for value in (provider, model)):
+                raise InvalidSchema("Invalid structured output settings")
+            if ((provider, model) != ("openai", "gpt-6-luna") or response_mode != "character"
+                    or settings.max_output_tokens > 128000):
+                raise FacadeProviderError("Unsupported structured output settings")
+            settings = TextGenerationSettings(
+                max_output_tokens=max_output_tokens, structured_output=freeze_schema(structured_output))
+        except InvalidSchema:
+            raise FacadeConfigError("Invalid structured output settings") from None
 
     config = _load_facade_config(
         preset=preset,

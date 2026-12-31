@@ -284,7 +284,7 @@ class CatalogMigrationTests(unittest.TestCase):
         self.assertEqual(len(framework.__all__), 127)
         self.assertEqual(tuple(inspect.signature(create).parameters), (
             "preset", "character_name", "provider", "model", "project_root",
-            "max_output_tokens", "response_mode",
+            "max_output_tokens", "response_mode", "structured_output",
         ))
         self.assertEqual(tuple(f.name for f in fields(facade.TextChatSessionInfo)), (
             "preset", "character_name", "input_language_code", "output_language_code",

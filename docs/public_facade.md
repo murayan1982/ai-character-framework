@@ -58,8 +58,8 @@ v5.0.0 adds a separate public voice output boundary through `create_voice_output
 
 ## Current text chat contract
 
-This section describes the unpublished 6.1.0 candidate and Text Chat API 4.1.
-The latest published release is v6.0.0. The dated records
+This section describes the v6.2.0 candidate and Text Chat API 4.2.
+The latest published release is v6.1.1. The dated records
 below retain their original release context. The [canonical manifest](v600_root_public_api_manifest.json)
 lists 127 root exports, including 112 provider-neutral names and 15 lazy
 compatibility names. Importing the root leaves provider SDKs, secrets and
@@ -73,8 +73,8 @@ encoded as UTF-8 in the listed order. Wildcard order is non-contractual.
 | `V6_ROOT_PUBLIC_EXPORTS` and manifest | `4b0c5a17621879fac7bb9f82c85f1bb722ce36a46e534be1179b6ae3e985dbf0` |
 | `__all__` and `PUBLIC_API_NAMES` | `493469bad44a9aadf5a8c1698af53abb727d1975ae1a4e5272de4f8600ad037f` |
 
-New text compatibility profiles use 4.1. Restoring a saved text profile with
-4.0 preserves that value. Other text versions are rejected.
+New text compatibility profiles use 4.2. Restoring a saved text profile with
+4.0 or 4.1 preserves that value. Other text versions are rejected.
 
 ### Session settings
 
@@ -82,6 +82,7 @@ New text compatibility profiles use 4.1. Restoring a saved text profile with
 def create_text_chat_session(
     preset=None, character_name=None, provider=None, model=None,
     *, project_root=None, max_output_tokens=None, response_mode="character",
+    structured_output=None,
 ) -> TextChatSession: ...
 ```
 
@@ -114,6 +115,60 @@ settings raise `FacadeConfigError` and unsupported capabilities raise
 `FacadeProviderError`. See [factory validation](../framework/facade.py),
 [settings](../framework/text_generation_settings.py), [capabilities](../llm/factory.py)
 and [catalog](../registry/llm.py).
+
+### Structured output
+
+Pass a keyword-only dict with exactly `name` and `schema`. The name must contain
+1–64 ASCII letters, digits, underscores or hyphens. The factory validates and
+snapshots the schema before creating the SDK client. Omission or `None` retains
+the ordinary conversation path.
+
+~~~python
+from framework import create_text_chat_session
+
+schema = {
+    "type": "object",
+    "properties": {"values": {"type": "array", "items": {"type": "integer"},
+                              "minItems": 1, "maxItems": 3}},
+    "required": ["values"],
+    "additionalProperties": False,
+}
+with create_text_chat_session(
+    provider="openai", model="gpt-6-luna", max_output_tokens=256,
+    structured_output={"name": "sample_values", "schema": schema},
+) as session:
+    result = session.ask_result("Return a JSON array of values containing 1.")
+    if result.is_completed:
+        original = result.text
+~~~
+
+Only the exact provider and model above with character mode are accepted.
+The limit is 1–128000, default 1000. Invalid settings raise `FacadeConfigError`;
+unsupported routes, raw mode and excessive output limits raise
+`FacadeProviderError`. The FW sets strict JSON Schema, requests usage and
+disables SDK retries. There is no fallback, automatic regeneration or arbitrary
+SDK argument forwarding.
+
+Use closed objects with all properties required and `additionalProperties: false`.
+The root must be an object. Use arrays with a single items schema, string,
+integer or boolean, scalar enums, nested anyOf and local `#/$defs/name`
+references. Use alternative closed objects to represent omitted fields.
+Only bounded ASCII prefix patterns with an optional bounded character class
+are supported. Unsupported keywords and unsafe cycles are rejected.
+FW limits include 512 properties, 64 definitions, 256 enum entries, 10 levels
+per definition, reference distance 8, 4096 schema nodes and 65536 validation
+work units. Response limits are 131072 UTF-8 bytes, depth 16 and 8192 value
+nodes. Local validation checks syntax and the supported schema subset.
+Applications remain responsible for business rules.
+
+Only `ask_result` generates structured text. `ask` raises `FacadeProviderError`
+immediately and `ask_stream` raises it on first iteration. Neither sends a
+request. A successful result preserves the concatenated content, including
+whitespace and bracketed text. A single stop, clean stream termination and
+release, valid JSON and a matching schema are required. Refusal, filtering,
+tool calls, truncation, malformed data and cancellation cannot deliver partial
+text. Usage-only chunks do not establish completion. Unknown counters stay
+unknown. The session commits a user/assistant pair only on success.
 
 ### Text results and events
 

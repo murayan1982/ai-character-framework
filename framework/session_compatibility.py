@@ -193,7 +193,7 @@ class SessionCompatibilityProfile:
                 "non-realtime standalone sessions must use v5_standalone"
             )
         if contract_version != _CONTRACT_VERSION_BY_KIND[kind] and not (
-            kind is StandaloneSessionKind.TEXT_CHAT and contract_version == "4.0"
+            kind is StandaloneSessionKind.TEXT_CHAT and contract_version in ("4.0", "4.1")
         ):
             raise ValueError("contract_version must match the frozen session contract")
         if execution_owner != _EXECUTION_OWNER_BY_KIND[kind]:

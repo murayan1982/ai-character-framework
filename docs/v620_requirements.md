@@ -2,7 +2,7 @@
 
 2026-12-31 JST ｜ 開発計画承認済み ｜ IN_PROGRESS
 
-正式受入 2/4件（50.0%）・未受入2件。FW-620-01・02 は ACCEPTED / CLOSED。FW-620-03 は READY / NOT_AUTHORIZED。
+正式受入 3/4件（75.0%）・未受入1件。FW-620-01・02・03 は ACCEPTED / CLOSED。FW-620-04 は READY / NOT_AUTHORIZED。
 
 [開発要件](v620_requirements.md) · [ロードマップ](v620_roadmap.md) · [タスクリスト・受入台帳](v620_tasklist.md)
 
@@ -48,6 +48,21 @@ FW-620-02およびCORRECTIVE-R1は独立レビューでAC-02-01〜06の6/6 PASS�
 
 採用設計書 [docs/v620_structured_output_design.md](v620_structured_output_design.md)（SHA-256 05e98730c532009c522bbcee8d86423df844dfec166a2e180d855b7b875f0a99）。設計書の状態表記はレビュー時点の原本を保持し、正式受入は受入台帳で管理する。
 
+### 実装の受入記録
+
+FW-620-03およびFW-620-03-CORRECTIVE-R1は **ACCEPTED / CLOSED**。独立レビューはAC-03-01〜06、AC-R1-01〜06ともに6/6 PASS。IMPLEMENTATION-FINDING-01〜03はRESOLVED、未解決実装指摘0件。CORRECTIVE-R2は不要。R1は03に含め、総工程数は4件とする。
+
+Codex実測ではOpenAI SDK 2.31.0の隔離環境で関連試験295/295 PASS（追加試験累計20件、FAIL・ERROR・SKIP各0件）、公開Facade smokeはオフライン15/15 PASS。実API送信0件。独立レビューでは提出物照合、静的レビュー、修正コードのオフライン抽出試験を実施した。
+
+公開APIは127名を維持し、Text Chat APIは4.2。公開raw生成は無効を維持。構造化出力では感情タグ除去と文字列整形を回避し、JSON本文を忠実に保持する。生成データの論理位置別の評価上限、取消・履歴・終端通知の整合性、複合異常の優先順位と結果の正規化を確認した。
+
+受入証跡
+
+- FW-620-03-CORRECTIVE-R1-implementation-report.md（SHA-256 a2c43877a321e5277c470e4fac3e10c9bd660f5108e5c06ad19c62a9b08a08e7）
+- FW-620-03-CORRECTIVE-R1-review.zip（SHA-256 07e4710dd49bc3e0c4c1c57e3c5c172f0d736970224ceebd5236535695502c3d）。実装・試験・公開文書等の21件をmanifest.tsvと照合し、全件一致。
+
+FW-620-04への引継ぎ。Windows通常全回帰、限定的な実API試験、実サービスによるStructured Outputsの受理確認、正式配布物の作成・検証、正式Release公開は未実施。実API試験と正式公開はそれぞれ別途承認を要する。VoiceMysteryのP2管理枠は維持する。
+
 #### 計画時の推奨候補
 - factoryに既定Noneのキーワード専用設定（例 structured_output）を追加し、名前・スキーマを受け取る。strictは常時true。公開rawの解禁ではない。
 - 現行OpenAI Chat Completions streaming SDK経路を活用し、構造化本文専用の非加工経路とする。
@@ -78,10 +93,10 @@ FW v6.2.0正式公開・受入後、別承認で移行調査→vendor更新→Ge
 
 ## 引継ぎ事項
 
-| ID | 対象 | 未決事項・検証条件 |
+| ID | 対象 | 引継ぎ事項と対応結果 |
 |---|---|---|
-| FINDING-01 | FW-620-03 | 正式依存版 OpenAI SDK 2.31.0 で検証する。01の既存venvは2.32.0で、固定版の動作確認は未実施。 |
+| FINDING-01 | FW-620-03 | 01の既存venvは2.32.0。03では隔離環境の正式依存版 OpenAI SDK 2.31.0 でオフライン検証を完了した。 |
 | FINDING-02 | FW-620-02 | usage専用チャンクと本文チャンクの扱いを設計する。choicesが空の使用量通知と本文・終端の観測を区別し、欠測時の扱いを定める。 |
 | FINDING-03 | FW-620-02 | 完了イベント、取消、reset、会話履歴、構造化出力の成功判定の整合性を設計する。中断や不完全な応答の確定・履歴反映条件を明確にする。 |
 
-FW-620-01の追加修正要求は0件で、01のCORRECTIVE-R1は不要。FINDING-02・03は採用設計書に反映済み。FW-620-03ではFINDING-01の固定版検証と設計に沿った関連試験を行う。
+FW-620-01の追加修正要求は0件で、01のCORRECTIVE-R1は不要。FINDING-02・03は採用設計書に反映済み。FW-620-03で固定版検証と設計に沿った関連試験を完了した。

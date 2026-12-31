@@ -204,7 +204,13 @@ def check_session_info_model() -> None:
     _assert(default_info.route_name == "chat", "default route name should be chat")
     _assert(default_info.provider is None, "default route should hide provider")
     _assert(default_info.model is None, "default route should hide model")
-    _assert(default_info.api_version == "4.1", "info should expose API version")
+    import inspect
+    from framework import create_text_chat_session
+
+    option = inspect.signature(create_text_chat_session).parameters["structured_output"]
+    _assert(option.kind is inspect.Parameter.KEYWORD_ONLY and option.default is None,
+            "structured output must be keyword-only and opt-in")
+    _assert(default_info.api_version == "4.2", "info should expose API version")
     _assert(default_info.session_type == "text_chat", "info should expose session type")
     _assert(default_info.supports_streaming, "text facade should support streaming")
     _assert(default_info.supports_reset, "text facade should support reset")
@@ -225,7 +231,7 @@ def check_session_info_model() -> None:
     _assert(direct_info.provider == "google", "provider aliases should be normalized")
     _assert(direct_info.model == "custom-gemini-model", "model override should be exposed")
     _assert(direct_info.route_name is None, "direct provider mode should not expose route")
-    _assert(direct_info.api_version == "4.1", "direct info should expose API version")
+    _assert(direct_info.api_version == "4.2", "direct info should expose API version")
     _assert(direct_info.session_type == "text_chat", "direct info should expose session type")
     _assert(direct_info.supports_streaming, "direct info should support streaming")
     _assert(direct_info.supports_reset, "direct info should support reset")

@@ -68,7 +68,7 @@ class SessionCompatibilityControlATests(unittest.TestCase):
 
     def test_four_standalone_profiles_preserve_frozen_versions_and_owners(self) -> None:
         expected = {
-            StandaloneSessionKind.TEXT_CHAT: ("4.1", "TextChatSession"),
+            StandaloneSessionKind.TEXT_CHAT: ("4.2", "TextChatSession"),
             StandaloneSessionKind.VOICE_INPUT: ("5.2.0", "VoiceInputSession"),
             StandaloneSessionKind.VOICE_OUTPUT: (
                 "v5.lazy_provider_adapter",
@@ -150,7 +150,7 @@ class SessionCompatibilityControlATests(unittest.TestCase):
         with self.assertRaises(FrozenInstanceError):
             profile.mode = SessionCompatibilityMode.V6_UNIFIED  # type: ignore[misc]
         serialized = json.dumps(profile.as_dict(), sort_keys=True)
-        self.assertIn('"contract_version": "4.1"', serialized)
+        self.assertIn('"contract_version": "4.2"', serialized)
         self.assertNotIn("credential", serialized.lower())
         self.assertNotIn("provider_payload", serialized.lower())
 
@@ -268,8 +268,8 @@ class SessionCompatibilityControlATests(unittest.TestCase):
         with warnings.catch_warnings(record=True) as recorded:
             warnings.simplefilter("always")
             current = build_session_compatibility_profile("text_chat")
-            self.assertEqual(current.contract_version, "4.1")
-            for version in ("4.0", "4.1"):
+            self.assertEqual(current.contract_version, "4.2")
+            for version in ("4.0", "4.1", "4.2"):
                 with self.subTest(version=version):
                     data = dict(current.as_dict(), contract_version=version)
                     restored = SessionCompatibilityProfile(**json.loads(json.dumps(data)))
@@ -286,18 +286,18 @@ class SessionCompatibilityControlATests(unittest.TestCase):
 
     def test_text_profile_rejects_unknown_versions_and_cross_kind_versions(self):
         data = build_session_compatibility_profile("text_chat").as_dict()
-        for value in ("4", "4.00", "4.0.0", "4.1.0", "4.2", "v4.0", "", " "):
+        for value in ("4", "4.00", "4.0.0", "4.1.0", "4.3", "v4.0", "", " "):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 SessionCompatibilityProfile(**dict(data, contract_version=value))
         for kind in StandaloneSessionKind:
             if kind is not StandaloneSessionKind.TEXT_CHAT:
                 profile = build_session_compatibility_profile(kind)
-                for value in ("4.0", "4.1"):
+                for value in ("4.0", "4.1", "4.2"):
                     with self.subTest(kind=kind, value=value), self.assertRaises(ValueError):
                         SessionCompatibilityProfile(**dict(profile.as_dict(), contract_version=value))
 
     def test_text_profile_types_flags_and_immutability(self):
-        for version in ("4.0", "4.1"):
+        for version in ("4.0", "4.1", "4.2"):
             data = dict(build_session_compatibility_profile("text_chat").as_dict(),
                         contract_version=version)
             profile = SessionCompatibilityProfile(**data)
@@ -321,7 +321,7 @@ class SessionCompatibilityControlATests(unittest.TestCase):
     def test_public_versions_remain_unchanged(self) -> None:
         self.assertEqual(
             framework.TextChatSessionInfo.__dataclass_fields__["api_version"].default,
-            "4.1",
+            "4.2",
         )
         self.assertEqual(
             framework.VoiceInputSessionInfo.__dataclass_fields__["api_version"].default,

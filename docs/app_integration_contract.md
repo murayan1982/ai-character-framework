@@ -22,8 +22,8 @@ Avoid importing directly from internal packages such as `core`, `runtime`, `llm`
 
 ## Text chat compatibility in the development source
 
-These notes apply to the unpublished v6.1.0 candidate. The source
-reports 6.1.0 and Text Chat API 4.1. The published v6.0.0 release has its
+These notes apply to the v6.2.0 candidate. The source
+reports 6.2.0 and Text Chat API 4.2. The published v6.1.1 release has its
 own contract. The historical records below describe their original baselines.
 See the [public facade](public_facade.md#current-text-chat-contract) for the
 complete settings, result and error rules.
@@ -41,9 +41,35 @@ Updating FW alone cannot change an app's explicit choice. The default
 1,000-token limit remains available without an explicit setting. Explicit
 limits require support across all candidates.
 
-New text compatibility profiles report 4.1. When restoring a saved 4.0 text
+New text compatibility profiles report 4.2. When restoring a saved 4.0 or 4.1 text
 profile from its dictionary, keep its original contract_version. Other text
 versions are rejected. The other session kinds retain their own versions.
+
+For structured output, use the [public factory example](public_facade.md#structured-output).
+Pass structured_output with name and schema, explicitly select openai and
+gpt-6-luna, and call ask_result only. The factory rejects other routes, raw
+mode and unsupported schemas before sending. The FW sends one strict request
+with SDK retries disabled. No fallback or regeneration occurs. A saved profile
+does not enable structured output.
+
+Read the original text only on is_completed. In this mode the FW requires one
+stop, normal stream completion and release, no refusal or tool call, and
+valid JSON matching the schema. A usage-only final chunk can supply counters
+but cannot supply a stop. Missing usage stays None. Failed, blocked, rejected,
+interrupted and cancelled outcomes expose no partial text.
+
+A turn commits both history entries together only after successful validation.
+Concurrent requests on the same session are rejected. Reset clears history
+and retains the schema. Close invalidates the session. Interrupt, reset or
+close before send authorization prevents the SDK call. After authorization
+the call occurs once and cancellation suppresses late results. An accepted
+interrupt does not guarantee immediate transport cancellation.
+
+Structured turns emit start and terminal notifications without the prompt,
+schema or response body. No response delta or legacy chunk is delivered.
+Completion events follow commitment. Cancelled turns emit an interruption
+before reset or close notifications. Use the result for the text, and exclude
+private inputs, responses and credentials from application logs.
 
 The 18 fields of `TextChatSessionInfo` remain stable. Keep using `ask` for
 text and `ask_stream` for chunks. Use `ask_result` for a `TextChatResult` and

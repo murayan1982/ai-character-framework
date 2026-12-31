@@ -58,7 +58,8 @@ def _generation_capabilities(provider: str, model: str) -> GenerationCapabilitie
 
 
 def requires_generation_support(settings: "TextGenerationSettings") -> bool:
-    return settings.max_output_tokens_explicit or settings.response_mode == "raw"
+    return (settings.max_output_tokens_explicit or settings.response_mode == "raw"
+            or settings.structured_output is not None)
 
 
 def validate_generation_settings(
@@ -75,6 +76,8 @@ def validate_generation_settings(
     if not requires_generation_support(settings):
         return
 
+    if settings.structured_output is not None and (provider, model) != ("openai", OPENAI_LUNA_MODEL):
+        raise UnsupportedGenerationLimit("Unsupported structured output route")
     capabilities = _generation_capabilities(provider, model)
     if settings.max_output_tokens_explicit:
         if capabilities.supported_max is None:

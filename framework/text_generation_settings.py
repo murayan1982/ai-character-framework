@@ -1,6 +1,6 @@
 """Internal per-session text generation settings, independent of provider selection."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from config.calibration import MAX_TOKENS_NORMAL
@@ -19,12 +19,14 @@ class TextGenerationSettings:
     max_output_tokens: int
     max_output_tokens_explicit: bool
     response_mode: Literal["character", "raw"]
+    structured_output: bytes | None = field(repr=False)
 
     def __init__(
         self,
         *,
         max_output_tokens: int | None = None,
         response_mode: Literal["character", "raw"] = "character",
+        structured_output: bytes | None = None,
     ) -> None:
         if max_output_tokens is not None and (
             type(max_output_tokens) is not int or max_output_tokens < 1
@@ -33,6 +35,9 @@ class TextGenerationSettings:
         if type(response_mode) is not str or response_mode not in ("character", "raw"):
             raise InvalidGenerationSettings("response_mode must be character or raw")
 
+        if structured_output is not None and (type(structured_output) is not bytes or response_mode != "character"):
+            raise InvalidGenerationSettings("Invalid structured output settings")
+        object.__setattr__(self, "structured_output", structured_output)
         limit = MAX_TOKENS_NORMAL if max_output_tokens is None else max_output_tokens
         object.__setattr__(self, "max_output_tokens", limit)
         object.__setattr__(self, "max_output_tokens_explicit", max_output_tokens is not None)

@@ -29,7 +29,10 @@ class OpenAIEngine(BaseLLM):
         # Keep legacy error categories without retaining SDK exceptions.
         try:
             from openai import OpenAI
-            self.client = OpenAI(api_key=OPENAI_API_KEY)
+            if settings is not None and settings.structured_output is not None:
+                self.client = OpenAI(api_key=OPENAI_API_KEY, max_retries=0)
+            else:
+                self.client = OpenAI(api_key=OPENAI_API_KEY)
         except Exception as exc:
             categories = (ValueError, ImportError, TimeoutError, ConnectionError, PermissionError,
                           InterruptedError, OSError, TypeError, RuntimeError)
@@ -56,6 +59,25 @@ class OpenAIEngine(BaseLLM):
         self.history = [
             {"role": "system", "content": self.base_instruction}
         ]
+
+    def _open_structured_stream(self, messages, authorize):
+        import json
+
+        settings = self._settings
+        if settings is None or settings.structured_output is None:
+            raise ValueError("Structured output is not configured")
+        validate_generation_settings("openai", self.model_id, settings=settings)
+        spec = json.loads(settings.structured_output)
+        options = dict(
+            model=self.model_id, messages=messages, stream=True, reasoning_effort="none",
+            max_completion_tokens=settings.max_output_tokens,
+            response_format={"type": "json_schema", "json_schema": {**spec, "strict": True}},
+            stream_options={"include_usage": True},
+        )
+        create = self.client.chat.completions.create
+        if authorize():
+            return create(**options)
+        return None
 
     def _open_raw_stream(self, text, active, snapshot):
         from framework._raw_text_history import _messages, _restoring
