@@ -2,7 +2,7 @@
 
 2026-12-31 JST ｜ 開発計画承認済み ｜ IN_PROGRESS
 
-正式受入 3/4件（75.0%）・未受入1件。FW-620-01・02・03 は ACCEPTED / CLOSED。FW-620-04 は IN_PROGRESS。FW-620-04-A は ACCEPTED / CLOSED / PUSHED。FW-620-04-B は ACCEPTED / CLOSED / PUSHED。FW-620-04-C は IN_PROGRESS。FW-620-04-C1 は ACCEPTED / CLOSED。FW-620-04-C2 は READY / NOT_AUTHORIZED。FW-620-04-D は NOT_AUTHORIZED。
+正式受入 3/4件（75.0%）・未受入1件。FW-620-01・02・03 は ACCEPTED / CLOSED。FW-620-04 は IN_PROGRESS。FW-620-04-A は ACCEPTED / CLOSED / PUSHED。FW-620-04-B は ACCEPTED / CLOSED / PUSHED。FW-620-04-C は ACCEPTED / CLOSED。FW-620-04-C1 は ACCEPTED / CLOSED / PUSHED。FW-620-04-C2 は ACCEPTED / CLOSED。FW-620-04-D は READY / NOT_AUTHORIZED。
 
 [開発要件](v620_requirements.md) · [ロードマップ](v620_roadmap.md) · [タスクリスト・受入台帳](v620_tasklist.md)
 
@@ -141,13 +141,43 @@ FW-620-04-C1およびFW-620-04-C1-CORRECTIVE-R1は ACCEPTED / CLOSED。独立レ
 - Source Version 6.2.0、LATEST_PUBLISHED_RELEASE 6.1.1、Text Chat API 4.2。公開API 127名と公開raw生成の無効設定を維持し、v6.1.1配布資材を保全した。
 - manifest識別子は `FW620_INPUT_V1`、承認情報識別子は `FW620_APPROVAL_V1`。固定Gitコミット・treeから配布入力を作成し、構造化出力関連ファイルを収録する。認証情報・一時ファイル・管理文書等を除外し、manifest・ZIP・SHA-256 sidecarを照合する。692件は静的見込みで、正式件数はC2の固定入力確定時に決定する。
 
-### FW-620-04の後続工程
+### FW-620-04-C2 固定入力・配布候補の正式受入
 
-Windows通常全回帰1,385件PASS、公開Facade smokeオフライン15件PASS、04-Bの実API試験結果を再利用する。
+FW-620-04-C2-PREP、FW-620-04-C2-BUILD、FW-620-04-C2-BUILD-RESUME、FW-620-04-C2、FW-620-04-Cは ACCEPTED / CLOSED。AC-C2P-01〜06は6/6 PASS、AC-C2B-01〜06は6/6 PASS。未解決指摘0件、CORRECTIVE工程は不要。FW-620-04-C1は ACCEPTED / CLOSED / PUSHED、FW-620-04-C1-CORRECTIVE-R1は ACCEPTED / CLOSED。正式受入は3/4件（75.0%）で、FW-620-04とv6.2.0開発は継続中。
 
-- FW-620-04-C2 は READY / NOT_AUTHORIZED。着手承認後にC1受入記録を含む新基点を確定し、固定コミット・treeを照合する。Git blobから入力を作成し、収録一覧・SHA-256・サイズ・種別を固定する。除外条件と秘密情報の混入防止を確認し、manifestを作成する。
-- 独立承認情報の確定後に承認済み配布候補を構築・検査し、独立再構築との一致と展開後のオフラインsmokeを確認する。実装担当者による候補生成承認の自己発行は禁止する。正式配布ZIP作成と正式公開は個別に承認を得る。
-- FW-620-04-D は NOT_AUTHORIZED。別途承認後に正式タグ作成・GitHub Release公開、配布物の再取得とSHA-256照合、FW-620-04の最終正式受入とv6.2.0開発完了記録を行う。
+- 固定入力は追跡700件、収録692件、除外8件。v6.1.1から削除0件、内容変更19件、追加8件。必須25件、条件付き13件、正式依存11/11一致。Codexの静的確認で実秘密値検出0件。Git tree SHAの独立再計算は一致。
+- 初回停止原因は RESOLVED。Pythonの `-I` により同一ディレクトリのモジュール検索が制限され、ビルダー起動時にModuleNotFoundErrorが発生した。再開時は `-E -s -B` を使用して解消。製品・配布資材の変更0件。
+- Codex実測は候補構築、checker、別ディレクトリに固定Git blobから入力を再配置した再構築、ZIP・sidecarのバイト単位一致、Windowsでの展開後オフラインsmokeがすべてPASS。再開時ログ6件は終了コード0。追加実API送信・追加回帰試験は各0件。
+- ChatGPT Web独立検証はレビュー資料の内部ハッシュ12/12一致、候補ZIP・sidecar実バイト照合、ZIP CRC、全692件のSHA-256・サイズ・Git blob ID照合、ZIPメタデータ・パス安全性がすべてPASS。大小文字・親パス衝突0件、除外8件の混入0件。公開API127名・順序ハッシュ一致。添付候補ZIPから取得した各ファイルの実バイトを使った独立再圧縮でZIP本体がバイト単位で一致した。
+- 既存正式実績はWindows通常回帰1,385/1,385 PASS、POSIX限定SKIP 1件（test_N47b）、FAIL・ERROR・予期しないSKIP各0件。関連試験295/295、配布関連試験16/16、公開Facade smoke 15/15 PASS。GPT-6 Luna実API試験1回成功。公開API127名、Text Chat API 4.2、公開raw生成無効を維持。
+
+承認済み配布候補は692件、ZIP 2,286,481 bytes、展開後8,390,461 bytes、sidecar 110 bytes。正式配布物は未生成。以下のSHA-256を照合した。
+
+| 証跡・候補 | SHA-256 |
+|---|---|
+| `FW-620-04-C2-PREP-report.md` | `e33ed069c8451be4bb880293b56b2c4caa48bcba6989e3bf339be54acefd28e9` |
+| `FW-620-04-C2-input-manifest.json` | `28e68cc1ad9bfefa11de890fdbcc412a31c4c42e66161033a91be40e68e3b6b4` |
+| `FW-620-04-C2-input-inventory.tsv` | `644c7d8225d42bdda4585f3bf1d87a07c1ecb3bfb937aea93de07e8e0e12014a` |
+| `FW-620-04-C2-excluded-inventory.tsv` | `c5a3814f1947c67b830d138be6c23563714ea6c213c272760746a4ed29895086` |
+| `FW-620-04-C2-PREP-review.zip` | `2e563803938a2fa8901d2424b326bef92b2080d6bd58192275e3d7c397583d9a` |
+| `FW-620-04-C2-BUILD-RESUME-report.md` | `a19295489fca78d9eb8c2166ca7eb2016a66f2c4de6d5406261250d72819145d` |
+| `FW-620-04-C2-BUILD-RESUME-review.zip` | `7dc6704cc82afd37d7b330b8485cb29b8cd405658490896a1b268c1ba122abb7` |
+| `FW-620-04-C2-candidate-approval.json` | `ce5169bbf3b991fc6c4544b34020620bce4c2a8a6a2c626453f28a14ad57622c` |
+| `candidate-build.log` | `02558ee9dad4c57cfe8b79ea5eb03bc97292f6b3a3cbfb8d8d2c393ba7980f19` |
+| `pip-check.log` | `c332112142a94f4d7b778cbe038970c12b99a2d9044ddb007a2ff84b4ba65855` |
+| `ai-character-framework_v6.2.0-candidate.zip` | `4ad499ca74c2424da9f21aa5bf1105718f0ea95f1ce75c33ff4462bf5a5556e3` |
+| `ai-character-framework_v6.2.0-candidate.zip.sha256` | `9c74ea355785602ac705fd5f58a1c4f751a4d3abfbf10435070877fb39505a3f` |
+
+### FW-620-04-Dへの引継ぎ
+
+FW-620-04-D は READY / NOT_AUTHORIZED。各作業は別途承認を要する。
+
+1. C2受入記録をcommit・pushし、固定入力と候補の保全を確認する。
+2. 正式配布用の独立承認情報を発行し、`formal` モードで正式配布物を構築する。承認済み候補ZIPと実バイトを照合し、正式名称のSHA-256 sidecarを検証する。
+3. リリース対象コミットとタグを確定し、GitHub Releaseを準備・公開する。公開先から再取得してハッシュを照合し、最終受入と開発クローズを記録する。
+
+管理文書のコミット後も固定配布入力のCommitは `bea7d86ba27561331cfdb1fe9108b50341db50cb`、Treeは `8c22e297a93a68ef2a4ec1694f9a38071ee7d40b` を維持する。管理文書更新を理由とするmanifest再生成・固定入力差し替えは禁止する。固定コミットと公開タグ対象コミットの関係は04-D着手時に別途確定する。
+
 
 #### 計画時の推奨候補
 - factoryに既定Noneのキーワード専用設定（例 structured_output）を追加し、名前・スキーマを受け取る。strictは常時true。公開rawの解禁ではない。
