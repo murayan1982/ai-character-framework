@@ -2,7 +2,7 @@
 
 2026-12-31 JST ｜ 開発計画承認済み ｜ IN_PROGRESS
 
-正式受入 3/4件（75.0%）・未受入1件。FW-620-01・02・03 は ACCEPTED / CLOSED。FW-620-04 は IN_PROGRESS。FW-620-04-A は ACCEPTED / CLOSED。FW-620-04-B は READY / NOT_AUTHORIZED。
+正式受入 3/4件（75.0%）・未受入1件。FW-620-01・02・03 は ACCEPTED / CLOSED。FW-620-04 は IN_PROGRESS。FW-620-04-A は ACCEPTED / CLOSED / PUSHED。FW-620-04-B は ACCEPTED / CLOSED。FW-620-04-C は READY / NOT_AUTHORIZED。FW-620-04-D は NOT_AUTHORIZED。
 
 [開発要件](v620_requirements.md) · [ロードマップ](v620_roadmap.md) · [タスクリスト・受入台帳](v620_tasklist.md)
 
@@ -88,13 +88,52 @@ FW-620-04-AおよびFW-620-04-A-CORRECTIVE-R1は **ACCEPTED / CLOSED**。独立�
 - FW-620-04-A-CORRECTIVE-R1-report.md（SHA-256 7a11b7d2cd760f3bc789d7b571a28ad103cd3382e4a81527a2b0581e84769788）
 - FW-620-04-A-CORRECTIVE-R1-review.zip（SHA-256 51a19b9c1e529bc219605d3aef404dd2ac494657722197dfedd47d7a8c62ef03）
 
+### FW-620-04-B 限定実API試験の正式受入
+
+FW-620-04-Bは **ACCEPTED / CLOSED**。独立レビューでAC-04B-01〜06は6/6 PASS、未解決指摘0件。04-A〜Dは内部承認単位で、総工程数4件・正式受入3/4件（75.0%）を維持する。
+
+| Codex実測 | 結果 |
+|---|---|
+| Provider・モデル・SDK | openai、gpt-6-luna、OpenAI SDK 2.31.0 |
+| API経路・公開生成入口 | Chat Completions、ask_result() |
+| Structured Outputs | strict JSON Schema受理成功、HTTP 200 |
+| 終了状態 | outcome=completed、finish_reason=stop、public_error_code=None |
+| JSON解析・Schema検証・期待値照合 | 各PASS |
+| 受信原文との一致 | PASS、受信16チャンク、本文14断片 |
+| 呼出し | SDK create 1回、実API送信1回、再試行0回 |
+| セッション解放 | PASS |
+
+実際の返却JSON
+
+```json
+{"values":[1],"text":"確認事項[note]"}
+```
+
+実環境で受信本文の順序連結と公開結果の完全一致を確認した。感情タグ除去による改変はなく、JSONの自動修復・再直列化は行っていない。
+
+| FW専用試験予算 | 実績 |
+|---|---|
+| 予算・送信前予約額 | $0.05・$0.0007749 |
+| 入力見積り・最大出力 | 5,189 tokens・512 tokens |
+| 実測入力・出力・合計 | 192・21・213 tokens |
+| 事後概算費用・概算残額 | $0.0000297・$0.0499703 |
+| 残り送信承認枠 | 0回 |
+
+実請求額は未確認。概算残額による追加送信の承認はない。FW専用予算はVoiceMysteryのP2予算と分離して管理する。
+
+独立レビューでは報告書と実行コードのSHA-256照合、試験コードの静的レビュー、公式モデル仕様・料金の確認、Schemaと報告JSONのオフライン再検証、事後概算費用の独立再計算を実施した。実API試験はCodexによる実測で、独立レビューでの再送信は0回。
+
+- FW-620-04-B-live-api-report.md（SHA-256 d729a9e9463882d5525f8381598f49fbd129d919e0b3e12d4a80d85cbc854e38）
+- 報告書内の実行コード（SHA-256 b1199613be957ffb3534a252cdb95074dc19509f0199b5164cfe2335f15f6d15）
+
+VoiceMysteryは正式基点0c423adb6d4db3876d131c1b194624aaa75ecaf9、P2総予算$0.60、累計7/32回（Generator 6回、Reviewer 1回）、残り25回、累計概算予約額$0.092664、管理残額$0.507336、採用済み事件0件を維持する。
+
 ### FW-620-04の後続工程
 
-- FW-620-04-B は READY / NOT_AUTHORIZED。実API送信回数と試験予算の別途承認後、GPT-6 LunaによるStructured Outputsの実サービス受理、結果・使用量・終了理由を確認する。
-- FW-620-04-C は NOT_AUTHORIZED。v6.2.0専用の配布資材を準備し、新規構造化出力モジュールの収録、正式配布ZIP・SHA-256 sidecarの作成、展開後の品質を確認する。
-- FW-620-04-D は NOT_AUTHORIZED。別途の公開承認を経て正式タグ・Release公開、公開配布物の再取得照合と最終正式受入を行う。
+Windows通常全回帰1,385件PASS、公開Facade smokeオフライン15件PASS、04-Bの実API試験結果を再利用する。
 
-VoiceMysteryの開発状態とP2管理枠を維持する。
+- FW-620-04-C は READY / NOT_AUTHORIZED。v6.2.0正式配布資材を準備し、固定Git基点から配布物を構築する。構造化出力モジュールの収録、版情報、manifest、SHA-256 sidecar、展開後のオフライン動作を検証し、認証情報・一時ファイル等の混入を防ぐ。
+- FW-620-04-D は NOT_AUTHORIZED。別途承認後に正式タグ作成・GitHub Release公開、配布物の再取得とSHA-256照合、FW-620-04の最終正式受入とv6.2.0開発完了記録を行う。
 
 #### 計画時の推奨候補
 - factoryに既定Noneのキーワード専用設定（例 structured_output）を追加し、名前・スキーマを受け取る。strictは常時true。公開rawの解禁ではない。
