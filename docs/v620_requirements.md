@@ -2,7 +2,7 @@
 
 2026-12-31 JST ｜ 開発計画承認済み ｜ IN_PROGRESS
 
-正式受入 1/4件（25.0%）・未受入3件。FW-620-01 は ACCEPTED / CLOSED。FW-620-02 は READY / NOT_AUTHORIZED。
+正式受入 2/4件（50.0%）・未受入2件。FW-620-01・02 は ACCEPTED / CLOSED。FW-620-03 は READY / NOT_AUTHORIZED。
 
 [開発要件](v620_requirements.md) · [ロードマップ](v620_roadmap.md) · [タスクリスト・受入台帳](v620_tasklist.md)
 
@@ -42,7 +42,13 @@ framework/version.pyの定数はSOURCE=6.1.1、LATEST_PUBLISHED_RELEASE=6.1.0。
 | R-09 | 既存通常会話、他provider、127公開名と呼出し形態、公開raw拒否、既存版定数・結果分類を後方互換に保つ。公開API追加に伴う差分・バージョンは02で個別承認。 |
 | R-10 | スキーマや本文、認証情報をログに追加露出しない。エラー診断は必要最小限で秘密情報を除外。費用・呼出し数はFW試験枠とVMの既存枠を分離。 |
 
-### 設計の推奨候補（決定ではない）
+### 採用設計
+
+FW-620-02およびCORRECTIVE-R1は独立レビューでAC-02-01〜06の6/6 PASSとなり、正式受入済み（ACCEPTED / CLOSED）。R1は02に含めて集計する。DESIGN-FINDING-01〜03はRESOLVED。CORRECTIVE-R2は不要。
+
+採用設計書 [docs/v620_structured_output_design.md](v620_structured_output_design.md)（SHA-256 05e98730c532009c522bbcee8d86423df844dfec166a2e180d855b7b875f0a99）。設計書の状態表記はレビュー時点の原本を保持し、正式受入は受入台帳で管理する。
+
+#### 計画時の推奨候補
 - factoryに既定Noneのキーワード専用設定（例 structured_output）を追加し、名前・スキーマを受け取る。strictは常時true。公開rawの解禁ではない。
 - 現行OpenAI Chat Completions streaming SDK経路を活用し、構造化本文専用の非加工経路とする。
 - ask_resultを必須、ask/ask_streamは互換性・完了保証・工数で02にて決定。未対応とする場合は既定通常経路の契約を維持し、構造化セッションでのみ送信前明示拒否。
@@ -78,4 +84,4 @@ FW v6.2.0正式公開・受入後、別承認で移行調査→vendor更新→Ge
 | FINDING-02 | FW-620-02 | usage専用チャンクと本文チャンクの扱いを設計する。choicesが空の使用量通知と本文・終端の観測を区別し、欠測時の扱いを定める。 |
 | FINDING-03 | FW-620-02 | 完了イベント、取消、reset、会話履歴、構造化出力の成功判定の整合性を設計する。中断や不完全な応答の確定・履歴反映条件を明確にする。 |
 
-引継ぎ事項は後続工程で扱う。FW-620-01の追加修正要求は0件で、CORRECTIVE-R1は不要。
+FW-620-01の追加修正要求は0件で、01のCORRECTIVE-R1は不要。FINDING-02・03は採用設計書に反映済み。FW-620-03ではFINDING-01の固定版検証と設計に沿った関連試験を行う。

@@ -2,7 +2,7 @@
 
 2026-12-31 JST ｜ 開発計画承認済み ｜ IN_PROGRESS
 
-正式受入 1/4件（25.0%）・未受入3件。FW-620-01 は ACCEPTED / CLOSED。FW-620-02 は READY / NOT_AUTHORIZED。
+正式受入 2/4件（50.0%）・未受入2件。FW-620-01・02 は ACCEPTED / CLOSED。FW-620-03 は READY / NOT_AUTHORIZED。
 
 [開発要件](v620_requirements.md) · [ロードマップ](v620_roadmap.md) · [タスクリスト・受入台帳](v620_tasklist.md)
 
@@ -56,11 +56,15 @@
 | 工程 | 結果 | 証跡 | 承認状態 |
 |---|---|---|---|
 | FW-620-01 | 8/8 PASS | FW-620-01-investigation-report.md | ACCEPTED / CLOSED |
-| FW-620-02 | NOT_RUN | — | READY / NOT_AUTHORIZED |
-| FW-620-03 | NOT_RUN | — | NOT_AUTHORIZED |
+| FW-620-02 | 6/6 PASS | [CORRECTIVE-R1設計書](v620_structured_output_design.md) | ACCEPTED / CLOSED |
+| FW-620-03 | NOT_RUN | — | READY / NOT_AUTHORIZED |
 | FW-620-04 | NOT_RUN | — | NOT_AUTHORIZED |
 
 調査報告書 SHA-256 4c25eb127fc8187200d548dd1a55c2c54eb471bdef6d75a57f87dcbbc4703d5e
+
+FW-620-02およびCORRECTIVE-R1は独立レビューでAC-02-01〜06の6/6 PASSとなり、正式受入済み（ACCEPTED / CLOSED）。R1は02に含めて集計する。DESIGN-FINDING-01〜03はRESOLVED。CORRECTIVE-R2は不要。
+
+採用設計書 [docs/v620_structured_output_design.md](v620_structured_output_design.md)（SHA-256 05e98730c532009c522bbcee8d86423df844dfec166a2e180d855b7b875f0a99）。設計書の状態表記はレビュー時点の原本を保持し、正式受入は受入台帳で管理する。
 
 ## 引継ぎ事項
 
@@ -70,4 +74,4 @@
 | FINDING-02 | FW-620-02 | usage専用チャンクと本文チャンクの扱いを設計する。choicesが空の使用量通知と本文・終端の観測を区別し、欠測時の扱いを定める。 |
 | FINDING-03 | FW-620-02 | 完了イベント、取消、reset、会話履歴、構造化出力の成功判定の整合性を設計する。中断や不完全な応答の確定・履歴反映条件を明確にする。 |
 
-引継ぎ事項は後続工程で扱う。FW-620-01の追加修正要求は0件で、CORRECTIVE-R1は不要。
+FW-620-01の追加修正要求は0件で、01のCORRECTIVE-R1は不要。FINDING-02・03は採用設計書に反映済み。FW-620-03ではFINDING-01の固定版検証と設計に沿った関連試験を行う。
