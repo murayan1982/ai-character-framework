@@ -1,8 +1,8 @@
 # AI Character Framework v6.2.0 タスクリスト・受入台帳
 
-2026-12-31 JST ｜ 開発計画承認済み ｜ IN_PROGRESS
+2026-12-31 JST ｜ FW v6.2.0 ｜ COMPLETED / ACCEPTED / CLOSED ｜ PUBLISHED
 
-正式受入 3/4件（75.0%）・未受入1件。FW-620-01・02・03 は ACCEPTED / CLOSED。FW-620-04 は IN_PROGRESS。FW-620-04-A は ACCEPTED / CLOSED / PUSHED。FW-620-04-B は ACCEPTED / CLOSED / PUSHED。FW-620-04-C は ACCEPTED / CLOSED。FW-620-04-C1 は ACCEPTED / CLOSED / PUSHED。FW-620-04-C2 は ACCEPTED / CLOSED。FW-620-04-D は READY / NOT_AUTHORIZED。
+正式受入 4/4件（100%）・未解決指摘0件。FW-620-01・02・03・04は ACCEPTED / CLOSED。FW-620-04-A・B・Cは ACCEPTED / CLOSED。FW-620-04-D1・D2・D3・Dは ACCEPTED / CLOSED。最終管理文書のcommit・pushは未実施。
 
 [開発要件](v620_requirements.md) · [ロードマップ](v620_roadmap.md) · [タスクリスト・受入台帳](v620_tasklist.md)
 
@@ -58,7 +58,7 @@
 | FW-620-01 | 8/8 PASS | FW-620-01-investigation-report.md | ACCEPTED / CLOSED |
 | FW-620-02 | 6/6 PASS | [CORRECTIVE-R1設計書](v620_structured_output_design.md) | ACCEPTED / CLOSED |
 | FW-620-03 | 6/6 PASS・R1 6/6 PASS | FW-620-03-CORRECTIVE-R1-review.zip | ACCEPTED / CLOSED |
-| FW-620-04 | 04-A 6/6 PASS・R1 6/6 PASS・04-B 6/6 PASS・04-C1 6/6 PASS・C1-R1 4/4 PASS・C2-PREP 6/6 PASS・C2-BUILD 6/6 PASS | FW-620-04-A-CORRECTIVE-R1-review.zip・FW-620-04-B-live-api-report.md・FW-620-04-C1-CORRECTIVE-R1-review.zip・FW-620-04-C2-BUILD-RESUME-review.zip | IN_PROGRESS |
+| FW-620-04 | 04-A 6/6 PASS・R1 6/6 PASS・04-B 6/6 PASS・04-C1 6/6 PASS・C1-R1 4/4 PASS・C2-PREP 6/6 PASS・C2-BUILD 6/6 PASS・D1 6/6 PASS・D2 6/6 PASS・D3 6/6 PASS | FW-620-04-A-CORRECTIVE-R1-review.zip・FW-620-04-B-live-api-report.md・FW-620-04-C1-CORRECTIVE-R1-review.zip・FW-620-04-C2-BUILD-RESUME-review.zip・FW-620-04-D1-review.zip・FW-620-04-D2-review.zip | ACCEPTED / CLOSED |
 
 調査報告書 SHA-256 4c25eb127fc8187200d548dd1a55c2c54eb471bdef6d75a57f87dcbbc4703d5e
 
@@ -186,15 +186,57 @@ FW-620-04-C2-PREP、FW-620-04-C2-BUILD、FW-620-04-C2-BUILD-RESUME、FW-620-04-C
 | `ai-character-framework_v6.2.0-candidate.zip` | `4ad499ca74c2424da9f21aa5bf1105718f0ea95f1ce75c33ff4462bf5a5556e3` |
 | `ai-character-framework_v6.2.0-candidate.zip.sha256` | `9c74ea355785602ac705fd5f58a1c4f751a4d3abfbf10435070877fb39505a3f` |
 
-### FW-620-04-Dへの引継ぎ
+### FW-620-04-D 最終受入・開発完了
 
-FW-620-04-D は READY / NOT_AUTHORIZED。各作業は別途承認を要する。
+FW-620-04-D1、FW-620-04-D2、FW-620-04-D3、FW-620-04-D、FW-620-04は ACCEPTED / CLOSED。FW v6.2.0は COMPLETED / ACCEPTED / CLOSED。正式受入4/4件（100%）、未解決指摘0件、正式公開 PUBLISHED。最終管理文書のcommit・pushは未実施で、別途承認を待つ。
 
-1. C2受入記録をcommit・pushし、固定入力と候補の保全を確認する。
-2. 正式配布用の独立承認情報を発行し、`formal` モードで正式配布物を構築する。承認済み候補ZIPと実バイトを照合し、正式名称のSHA-256 sidecarを検証する。
-3. リリース対象コミットとタグを確定し、GitHub Releaseを準備・公開する。公開先から再取得してハッシュを照合し、最終受入と開発クローズを記録する。
+#### 正式公開と配布物
 
-管理文書のコミット後も固定配布入力のCommitは `bea7d86ba27561331cfdb1fe9108b50341db50cb`、Treeは `8c22e297a93a68ef2a4ec1694f9a38071ee7d40b` を維持する。管理文書更新を理由とするmanifest再生成・固定入力差し替えは禁止する。固定コミットと公開タグ対象コミットの関係は04-D着手時に別途確定する。
+- [AI Character Framework v6.2.0](https://github.com/murayan1982/ai-character-framework/releases/tag/v6.2.0) はRelease ID 505256694。公開日時は2026-12-31 11:08:51 UTC、2026-12-31 20:08:51 JST。Draft false、Pre-release false、Latest Release true。
+- 注釈付きタグ `v6.2.0` のSHAは `ea85a503d33b6014420faea99ee6ec9aae87293d`。リリース対象は固定配布入力コミット `bea7d86ba27561331cfdb1fe9108b50341db50cb`、tree SHA `8c22e297a93a68ef2a4ec1694f9a38071ee7d40b`。管理文書同期の基点は `d2c0858a951f83ef99b628cdd5c965010b2c32a4`、tree SHA `9f5f61e08d286a968e45c7b23f0b15fb313ddbd8`。
+- 正式ZIPは692件、2,286,481 bytes、展開後8,390,461 bytes。sidecarは100 bytes。固定入力・manifest・候補・正式配布物と再取得ファイルを保全した。
+- Codexは正式ZIPと候補ZIPのバイト単位一致を確認し、Draftと公開先からそれぞれ2件を再取得して正式配布物と全バイトを照合した。ChatGPT Web独立レビューはGitHub APIのアセットダイジェストと添付実バイトを照合し合格。v6.1.1 Releaseを保全した。
+
+| 正式配布物・証跡 | SHA-256 |
+|---|---|
+| `FW-620-04-D1-formal-build-report.md` | `973e27b81d0b9d39b7c1a66090142920ec90b3a66a70f5471ee80df65e9f33a7` |
+| `FW-620-04-D1-review.zip` | `1a6f93a875da2b1d02fa94c2946514352acd2d54fc53f4f43ed7e489dfd25552` |
+| `FW-620-04-D1-formal-approval.json` | `2920aaaa3cdd6b91485020b6537a1d6c1c70377041717f96780eacc6ff616021` |
+| `ai-character-framework_v6.2.0.zip` | `4ad499ca74c2424da9f21aa5bf1105718f0ea95f1ce75c33ff4462bf5a5556e3` |
+| `ai-character-framework_v6.2.0.zip.sha256` | `1b332ceef14089e74c2b2651b8b36724f3c69350da74501f7e04c45aa726686e` |
+| `FW-620-04-D2-release-publication-report.md` | `dad657d56e4328ccacc401b5914bce657079933e970c6ca78c438a78b1380ea6` |
+| `FW-620-04-D2-review.zip` | `32a02c1c00dd2d15ff840f705e6726c579e3a1619d0b8861d2ffec0bef6a4211` |
+| `FW-620-04-C2-input-manifest.json` | `28e68cc1ad9bfefa11de890fdbcc412a31c4c42e66161033a91be40e68e3b6b4` |
+
+#### 最終検証実績
+
+- FW-620-01は8/8 PASS、FW-620-02・03は各6/6 PASS。FW-620-04-A・B・C1・C2-PREP・C2-BUILD・D1・D2は各6/6 PASS。D1・D2は独立レビュー合格。CORRECTIVE工程と初回停止・修正の履歴は各工程の受入記録に保持する。
+- 関連試験295/295、Structured Outputs試験20/20、公開Facade smoke 15/15、配布関連試験16/16はすべてPASS。GPT-6 Luna実API試験は1回成功。
+- Windows通常回帰は収集1,386件、有効試験1,385/1,385 PASS。想定SKIPはPOSIX限定test_N47bの1件。FAIL・ERROR・予期しないSKIP各0件。v6.2.0のPOSIX通常回帰、実音声・Realtime・Motion専用再検証は未実施。
+
+#### 確定仕様・試験費用
+
+Source Version 6.2.0、Text Chat API 4.2、公開API127名と順序を維持。OpenAI SDK 2.31.0。Structured OutputsはOpenAI・GPT-6 Luna向けの明示的オプトインで、strict JSON Schemaと `ask_result()` を使用する。JSON原文を保持し、感情タグ除去・文字列整形・自動修復・補完・再直列化を行わない。取消・拒否・不完全応答・通信異常を処理し、非対応モデル・設定は送信前に拒否する。Text Chatプロファイル4.0・4.1の復元互換性と公開raw生成の無効設定を維持した。
+
+正式配布物内の `LATEST_PUBLISHED_RELEASE` は入力固定時点の6.1.1。GitHub上のLatest Releaseはv6.2.0。製品コードと正式配布物は固定時の内容を保全した。
+
+FW専用予算は$0.05。実API送信1回、再試行0回、送信前予約額$0.0007749。入力192、出力21、合計213 tokens。事後概算費用$0.0000297、概算残額$0.0499703、残り送信承認枠0回。実請求額は未確認。VoiceMysteryのP2予算とは分離する。
+
+#### VoiceMysteryへの引継ぎ
+
+FW v6.2.0の正式公開によりFW対応待ち条件は解消。VoiceMysteryの正式基点は `0c423adb6d4db3876d131c1b194624aaa75ecaf9`、現行FWはv6.1.1。正式受入62/83件（74.7%）、Phase 6は11/12件（91.7%）。Python通常回帰499/499 PASS、C#通常回帰49/49 PASSを維持する。
+
+P2管理枠は総予算$0.60、累計7/32回（Generator 6回、Reviewer 1回）、残り25回、累計概算予約額$0.092664、管理残額$0.507336、採用済み事件0件。管理枠を初期化せず引き継ぐ。
+
+1. FW v6.2.0への移行を調査する。
+2. 未同期の構造化出力準備調査結果を正式反映する。
+3. 正式vendorを差し替える。
+4. GeneratorにStructured Outputsを設定する。
+5. 現行14キーのJSON Schemaを定義する。
+6. 既存検証・Reviewer・採用処理を維持する。
+7. Schemaを含む入力見積りと予算管理を確認する。
+8. オフライン検証・通常回帰を実施する。
+9. 別途承認後にP2実モデル試験を再開する。
 
 
 ## 引継ぎ事項
