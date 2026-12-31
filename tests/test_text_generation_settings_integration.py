@@ -47,12 +47,14 @@ class GenerationIntegrationTests(unittest.TestCase):
         params = inspect.signature(create).parameters
         self.assertEqual(tuple(params), (
             "preset", "character_name", "provider", "model",
-            "project_root", "max_output_tokens", "response_mode",
+            "project_root", "max_output_tokens", "response_mode", "structured_output",
         ))
+        self.assertIs(params["structured_output"].kind, p.KEYWORD_ONLY)
+        self.assertIsNone(params["structured_output"].default)
         for i, param in enumerate(params.values()):
             self.assertEqual(param.kind, p.POSITIONAL_OR_KEYWORD if i < 4 else p.KEYWORD_ONLY)
             self.assertEqual(param.default, "character" if i == 6 else None)
-        for extra in ((8192,), (8192, "raw"), (None, 8192, "raw")):
+        for extra in ((8192,), (8192, "raw"), (None, 8192, "raw"), (None, 8192, "character", None)):
             with self.assertRaises(TypeError):
                 create("text_chat", "demo", "gemini", "model", *extra)
         self.config.assert_not_called()

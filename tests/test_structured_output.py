@@ -3,16 +3,11 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import inspect
 import json
+import sys
 from threading import Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
-
-import httpx
-import openai
-from openai.types.chat.chat_completion_chunk import (
-    ChoiceDelta, ChoiceDeltaFunctionCall, ChoiceDeltaToolCall,
-)
 
 import framework
 from framework import facade
@@ -38,6 +33,8 @@ BODY = '{"values":[1],"text":"確認事項[note]"}'
 
 
 def chunk(content=None, finish=None, usage=None, **fields):
+    from openai.types.chat.chat_completion_chunk import ChoiceDelta
+
     delta = ChoiceDelta.model_construct(content=content)
     for name, value in fields.items():
         setattr(delta, name, value)
@@ -58,7 +55,15 @@ class Stream:
 
 
 class StructuredOutputTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Match the existing Fake SDK isolation: restore the original module
+        # registry after the class, including any SDK already in use.
+        cls.enterClassContext(patch.dict(sys.modules))
+
     def setUp(self):
+        import openai
+
         config = SimpleNamespace(app_preset="text_chat", character_name="demo",
                                  input_language_code="ja", output_language_code="en")
         self.sdk = openai.OpenAI
@@ -131,6 +136,9 @@ class StructuredOutputTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 4)
 
     def test_t2_fixed_sdk_serialization(self):
+        import httpx
+        import openai
+
         self.assertEqual(openai.__version__, "2.31.0")
         sent = []
 
@@ -222,6 +230,8 @@ class StructuredOutputTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 6)
 
     def test_t5_failure_table(self):
+        from openai.types.chat.chat_completion_chunk import ChoiceDeltaFunctionCall, ChoiceDeltaToolCall
+
         s = self.session()
         failed = ("failed", "unknown", "provider_request_failed")
         bad_json = ("failed", "stop", "provider_request_failed")
@@ -424,6 +434,9 @@ class StructuredOutputTests(unittest.TestCase):
         self.clients.assert_not_called()
 
     def test_t5_failure_events_and_codes(self):
+        import httpx
+        import openai
+
         s = self.session()
         seen = []
         s.on_realtime_event(lambda event: seen.append(event.type.name))
