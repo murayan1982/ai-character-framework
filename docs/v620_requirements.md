@@ -2,7 +2,7 @@
 
 2026-12-31 JST ｜ 開発計画承認済み ｜ IN_PROGRESS
 
-正式受入 3/4件（75.0%）・未受入1件。FW-620-01・02・03 は ACCEPTED / CLOSED。FW-620-04 は IN_PROGRESS。FW-620-04-A は ACCEPTED / CLOSED / PUSHED。FW-620-04-B は ACCEPTED / CLOSED。FW-620-04-C は READY / NOT_AUTHORIZED。FW-620-04-D は NOT_AUTHORIZED。
+正式受入 3/4件（75.0%）・未受入1件。FW-620-01・02・03 は ACCEPTED / CLOSED。FW-620-04 は IN_PROGRESS。FW-620-04-A は ACCEPTED / CLOSED / PUSHED。FW-620-04-B は ACCEPTED / CLOSED / PUSHED。FW-620-04-C は IN_PROGRESS。FW-620-04-C1 は ACCEPTED / CLOSED。FW-620-04-C2 は READY / NOT_AUTHORIZED。FW-620-04-D は NOT_AUTHORIZED。
 
 [開発要件](v620_requirements.md) · [ロードマップ](v620_roadmap.md) · [タスクリスト・受入台帳](v620_tasklist.md)
 
@@ -128,11 +128,25 @@ FW-620-04-Bは **ACCEPTED / CLOSED**。独立レビューでAC-04B-01〜06は6/6
 
 VoiceMysteryは正式基点0c423adb6d4db3876d131c1b194624aaa75ecaf9、P2総予算$0.60、累計7/32回（Generator 6回、Reviewer 1回）、残り25回、累計概算予約額$0.092664、管理残額$0.507336、採用済み事件0件を維持する。
 
+### FW-620-04-C1 配布資材準備の正式受入
+
+FW-620-04-C1およびFW-620-04-C1-CORRECTIVE-R1は ACCEPTED / CLOSED。独立レビューでAC-04C1-01〜06は6/6 PASS、AC-04C1-R1-01〜04は4/4 PASS。PACKAGING-FINDING-01は RESOLVED。未解決指摘0件、CORRECTIVE-R2は不要。C1・C2は内部承認単位であり、正式受入は3/4件（75.0%）。FW-620-04とFW-620-04-Cはともに IN_PROGRESS。
+
+- 基点 `88d03f778e17089f143c418a7697c6621a89b200`。最終レビューZIPのmanifestと配布資材4件のSHA-256が一致。
+- `FW-620-04-C1-CORRECTIVE-R1-report.md` のSHA-256は `af91bdda54f8d635bde18c19112bf1f06ed23238b1a4a05f78f28684715f8815`。
+- `FW-620-04-C1-CORRECTIVE-R1-review.zip` のSHA-256は `893d6825194e453d784442fe3367095a5122207ce31bd471795c736d1919a964`。
+- Codex実測は配布関連試験16/16 PASS、FAIL・ERROR・SKIP各0件、終了コード0。オフラインsmokeはPASS。独立再実行は15/15 PASSで、smokeはCodex実行ログを採用した。
+- 親パスとファイル名の大小文字を区別しない衝突をZIP生成前に拒否。入力順序と階層にかかわらず拒否し、正常入力への影響はなかった。合成ZIPの再現性はPASS。
+- 試験用合成ZIPは25件、5,274 bytes、SHA-256は `f167d4274dcf6c03bc90d46102d30633ef30006f639c841b824b52ce5b0912f4`。正式配布候補・正式配布物は未生成。
+- Source Version 6.2.0、LATEST_PUBLISHED_RELEASE 6.1.1、Text Chat API 4.2。公開API 127名と公開raw生成の無効設定を維持し、v6.1.1配布資材を保全した。
+- manifest識別子は `FW620_INPUT_V1`、承認情報識別子は `FW620_APPROVAL_V1`。固定Gitコミット・treeから配布入力を作成し、構造化出力関連ファイルを収録する。認証情報・一時ファイル・管理文書等を除外し、manifest・ZIP・SHA-256 sidecarを照合する。692件は静的見込みで、正式件数はC2の固定入力確定時に決定する。
+
 ### FW-620-04の後続工程
 
 Windows通常全回帰1,385件PASS、公開Facade smokeオフライン15件PASS、04-Bの実API試験結果を再利用する。
 
-- FW-620-04-C は READY / NOT_AUTHORIZED。v6.2.0正式配布資材を準備し、固定Git基点から配布物を構築する。構造化出力モジュールの収録、版情報、manifest、SHA-256 sidecar、展開後のオフライン動作を検証し、認証情報・一時ファイル等の混入を防ぐ。
+- FW-620-04-C2 は READY / NOT_AUTHORIZED。着手承認後にC1受入記録を含む新基点を確定し、固定コミット・treeを照合する。Git blobから入力を作成し、収録一覧・SHA-256・サイズ・種別を固定する。除外条件と秘密情報の混入防止を確認し、manifestを作成する。
+- 独立承認情報の確定後に承認済み配布候補を構築・検査し、独立再構築との一致と展開後のオフラインsmokeを確認する。実装担当者による候補生成承認の自己発行は禁止する。正式配布ZIP作成と正式公開は個別に承認を得る。
 - FW-620-04-D は NOT_AUTHORIZED。別途承認後に正式タグ作成・GitHub Release公開、配布物の再取得とSHA-256照合、FW-620-04の最終正式受入とv6.2.0開発完了記録を行う。
 
 #### 計画時の推奨候補
